@@ -11,6 +11,7 @@ export function DashboardCanvas({
   panels,
   datasets,
   responses,
+  responseErrors,
   features,
   projectionCode,
   selectedGeoid,
@@ -27,6 +28,8 @@ export function DashboardCanvas({
   readonly panels: readonly PanelSpec[];
   readonly datasets: readonly { readonly id: string; readonly title: string }[];
   readonly responses: Readonly<Record<string, QueryResponse>>;
+  /** Per-dataset query rejections, keyed by dataset id like `responses`. */
+  readonly responseErrors?: Readonly<Record<string, string>> | undefined;
   readonly features: FeatureCollection | undefined;
   readonly projectionCode: string;
   readonly selectedGeoid: string | undefined;
@@ -78,6 +81,7 @@ export function DashboardCanvas({
               panel={panel}
               datasets={datasets}
               response={responses[panel.datasetId]}
+              responseError={responseErrors?.[panel.datasetId]}
               overlayResponse={
                 overlayId && overlayId !== panel.datasetId
                   ? responses[overlayId]
