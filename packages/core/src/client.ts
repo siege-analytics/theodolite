@@ -103,14 +103,15 @@ export class DataSourceClient implements DataSourceClientLike {
    *
    * `vocabularyVersion` is informational only. A backend that omits it gets
    * an empty string; a present but non-string value is treated as drift and
-   * rejected. A missing `dimensions` array is normalized to `[]`.
+   * rejected. An omitted `dimensions` array is normalized to `[]`; an
+   * explicit non-array value (including `null`) is rejected.
    */
   async registry(): Promise<Registry> {
     const raw = await this.getJson<unknown>(defaultPaths.registry);
     if (!isPlainObject(raw)) {
       throw new Error(
         "DataSourceClient.registry(): response is not an object -- got " +
-          `${JSON.stringify(raw)}.`,
+          `${describeValue(raw)}.`,
       );
     }
     const vocabularyVersion = raw["vocabularyVersion"];
@@ -120,7 +121,7 @@ export class DataSourceClient implements DataSourceClientLike {
     ) {
       throw new Error(
         "DataSourceClient.registry(): `vocabularyVersion` is present but not " +
-          `a string -- got ${JSON.stringify(vocabularyVersion)}.`,
+          `a string -- got ${describeValue(vocabularyVersion)}.`,
       );
     }
     const fields = raw["fields"];
@@ -305,6 +306,22 @@ function isPlainObject(x: unknown): x is Record<string, unknown> {
 }
 
 /**
+ * Names the kind of a rejected value ("null", "array", "string", ...) for
+ * the registry/query/temporal-window validators' error messages. Those
+ * errors can surface in viewer-facing alerts, so they describe the shape
+ * that was wrong without echoing response data.
+ */
+function describeValue(x: unknown): string {
+  if (x === null) return "null";
+  if (Array.isArray(x)) return "array";
+  return typeof x;
+}
+
+function isStringArray(x: unknown): x is string[] {
+  return Array.isArray(x) && x.every((v) => typeof v === "string");
+}
+
+/**
  * Validates the parts of a `/query` response that `query()` and its
  * consumers dereference: `columns` (each a `{key, type}` object with
  * non-empty strings), `rows` (each a plain object), a numeric `total`, and
@@ -319,14 +336,14 @@ function assertValidQueryResponse(resp: unknown): asserts resp is {
   if (!isPlainObject(resp)) {
     throw new Error(
       "DataSourceClient.query(): response is not an object -- got " +
-        `${JSON.stringify(resp)}.`,
+        `${describeValue(resp)}.`,
     );
   }
   const columns = resp["columns"];
   if (!Array.isArray(columns)) {
     throw new Error(
       "DataSourceClient.query(): response's `columns` is not an array -- " +
-        `got ${JSON.stringify(columns)}.`,
+        `got ${describeValue(columns)}.`,
     );
   }
   for (const column of columns) {
@@ -339,7 +356,7 @@ function assertValidQueryResponse(resp: unknown): asserts resp is {
     ) {
       throw new Error(
         "DataSourceClient.query(): a column is not a well-formed " +
-          `{key, type} object -- got ${JSON.stringify(column)}.`,
+          "{key, type} object with non-empty string values.",
       );
     }
   }
@@ -347,21 +364,21 @@ function assertValidQueryResponse(resp: unknown): asserts resp is {
   if (!Array.isArray(rows)) {
     throw new Error(
       "DataSourceClient.query(): response's `rows` is not an array -- " +
-        `got ${JSON.stringify(rows)}.`,
+        `got ${describeValue(rows)}.`,
     );
   }
   for (const row of rows) {
     if (!isPlainObject(row)) {
       throw new Error(
         "DataSourceClient.query(): a result row is not an object -- got " +
-          `${JSON.stringify(row)}.`,
+          `${describeValue(row)}.`,
       );
     }
   }
   if (typeof resp["total"] !== "number") {
     throw new Error(
       "DataSourceClient.query(): response's `total` is not a number -- " +
-        `got ${JSON.stringify(resp["total"])}.`,
+        `got ${describeValue(resp["total"])}.`,
     );
   }
   const suppression = resp["suppression"];
@@ -376,7 +393,7 @@ function assertValidQueryResponse(resp: unknown): asserts resp is {
         "DataSourceClient.query(): response's `suppression` is present but " +
           "malformed (expected {applied: boolean, rule: string, affectedRows: " +
           "number}) -- suppression is a server-enforced gating signal and " +
-          `must not silently pass through malformed, got ${JSON.stringify(suppression)}.`,
+          "must not silently pass through malformed.",
       );
     }
   }
@@ -384,8 +401,9 @@ function assertValidQueryResponse(resp: unknown): asserts resp is {
 
 /**
  * Validates the parts of a temporal-window response that a timeline
- * consumer dereferences unconditionally: `agents`, `window`, and
- * `financial.windowed.available` (which selects the panel's render state).
+ * consumer dereferences unconditionally: `agents` (each an object),
+ * `window`, `financial.windowed.available` (which selects the panel's
+ * render state) and `financial.cycle_context.by_agent`.
  * This guards against crashes on a drifted response; it is not a privilege
  * boundary.
  */
@@ -395,34 +413,52 @@ function assertValidTemporalWindowResponse(
   if (!isPlainObject(resp)) {
     throw new Error(
       "DataSourceClient.temporalWindow(): response is not an object -- got " +
-        `${JSON.stringify(resp)}.`,
+        `${describeValue(resp)}.`,
     );
   }
-  if (!Array.isArray(resp["agents"])) {
+  const agents = resp["agents"];
+  if (!Array.isArray(agents)) {
     throw new Error(
       "DataSourceClient.temporalWindow(): response's `agents` is not an " +
-        `array -- got ${JSON.stringify(resp["agents"])}.`,
+        `array -- got ${describeValue(agents)}.`,
     );
+  }
+  for (const agent of agents) {
+    if (!isPlainObject(agent)) {
+      throw new Error(
+        "DataSourceClient.temporalWindow(): an entry in `agents` is not an " +
+          `object -- got ${describeValue(agent)}.`,
+      );
+    }
   }
   const financial = resp["financial"];
   if (!isPlainObject(financial)) {
     throw new Error(
       "DataSourceClient.temporalWindow(): response's `financial` is not " +
-        `an object -- got ${JSON.stringify(financial)}.`,
+        `an object -- got ${describeValue(financial)}.`,
     );
   }
   const windowed = financial["windowed"];
   if (!isPlainObject(windowed) || typeof windowed["available"] !== "boolean") {
     throw new Error(
       "DataSourceClient.temporalWindow(): response's " +
-        "`financial.windowed.available` is not a boolean -- got " +
-        `${JSON.stringify(windowed)}.`,
+        "`financial.windowed.available` is missing or not a boolean.",
+    );
+  }
+  const cycleContext = financial["cycle_context"];
+  if (
+    !isPlainObject(cycleContext) ||
+    !isPlainObject(cycleContext["by_agent"])
+  ) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's " +
+        "`financial.cycle_context.by_agent` is missing or not an object.",
     );
   }
   if (!isPlainObject(resp["window"])) {
     throw new Error(
       "DataSourceClient.temporalWindow(): response's `window` is not an " +
-        `object -- got ${JSON.stringify(resp["window"])}.`,
+        `object -- got ${describeValue(resp["window"])}.`,
     );
   }
 }
@@ -435,7 +471,8 @@ const KNOWN_SUPPRESSION_CLASSES: ReadonlySet<SuppressionClass> = new Set([
 
 /**
  * Validates the registry's `fields` array: each entry must be a plain
- * object with a non-empty string `id` and a recognized `suppressionClass`
+ * object with a non-empty string `id`, a string-array `aggregations` (the
+ * query builder reads its first entry) and a recognized `suppressionClass`
  * (see `registry()` for why the latter must fail loud).
  */
 function assertValidRegistryFields(
@@ -444,19 +481,24 @@ function assertValidRegistryFields(
   if (!Array.isArray(fields)) {
     throw new Error(
       "DataSourceClient.registry(): response's `fields` is missing or not " +
-        `an array -- got ${JSON.stringify(fields)}.`,
+        `an array -- got ${describeValue(fields)}.`,
     );
   }
   for (const field of fields) {
     if (!isPlainObject(field)) {
       throw new Error(
-        `DataSourceClient.registry(): field ${JSON.stringify(field)} is not an object.`,
+        `DataSourceClient.registry(): a field is not an object -- got ${describeValue(field)}.`,
       );
     }
     if (typeof field["id"] !== "string" || field["id"].length === 0) {
       throw new Error(
-        `DataSourceClient.registry(): field ${JSON.stringify(field)} is missing a ` +
-          'non-empty string "id".',
+        'DataSourceClient.registry(): a field is missing a non-empty string "id".',
+      );
+    }
+    if (!isStringArray(field["aggregations"])) {
+      throw new Error(
+        `DataSourceClient.registry(): field "${field["id"]}" has a missing or ` +
+          "malformed `aggregations` (expected an array of strings).",
       );
     }
     if (
@@ -480,14 +522,14 @@ function assertValidRegistryFields(
  */
 function assertValidRegistryDimensions(
   dimensions: unknown,
-): asserts dimensions is readonly DimensionDef[] | undefined | null {
-  if (dimensions === undefined || dimensions === null) {
+): asserts dimensions is readonly DimensionDef[] | undefined {
+  if (dimensions === undefined) {
     return;
   }
   if (!Array.isArray(dimensions)) {
     throw new Error(
       "DataSourceClient.registry(): response's `dimensions` is present but " +
-        `not an array -- got ${JSON.stringify(dimensions)}.`,
+        `not an array -- got ${describeValue(dimensions)}.`,
     );
   }
   for (const dimension of dimensions) {
@@ -498,8 +540,8 @@ function assertValidRegistryDimensions(
       !Array.isArray(dimension["values"])
     ) {
       throw new Error(
-        `DataSourceClient.registry(): dimension ${JSON.stringify(dimension)} is missing a ` +
-          'string "id", a string "label", or an array "values".',
+        "DataSourceClient.registry(): a dimension is missing a string " +
+          '"id", a string "label", or an array "values".',
       );
     }
   }

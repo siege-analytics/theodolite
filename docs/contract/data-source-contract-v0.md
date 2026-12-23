@@ -88,9 +88,12 @@ Response:
     { "geoid": "48453", "total": 1284500, "mhi": 78310 },
     { "geoid": "48491", "total": 402118, "mhi": 96044 }
   ],
+  "total": 2,
   "suppression": { "applied": true, "rule": "k>=10", "affectedRows": 3 }
 }
 ```
+
+- `total` (required, number) is the number of result rows the query matched before `limit` was applied; it may exceed `rows.length`.
 
 - The backend **applies suppression/entitlement here**. A cell the caller can't see is returned bucketed (`{"total":"[100000,250000)"}`) or `null` with `suppressed:true`, never as a raw value.
 - `grain: ["geoid"]` is the map/choropleth path; other grains (`["party"]`, `["cycle"]`) feed chart panels.

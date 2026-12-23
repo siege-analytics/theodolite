@@ -584,6 +584,24 @@ describe("DataSourceClient response validation", () => {
       respondWith({ vocabularyVersion: 1, fields: [] });
       await expect(client().registry()).rejects.toThrow(/vocabularyVersion/);
     });
+
+    it("throws when a field's aggregations is missing or not a string array", async () => {
+      const withoutAggregations: Record<string, unknown> = { ...field };
+      delete withoutAggregations["aggregations"];
+      respondWith({ fields: [withoutAggregations] });
+      await expect(client().registry()).rejects.toThrow(
+        /field "contributions\.amount" has a missing or malformed `aggregations`/,
+      );
+      respondWith({ fields: [{ ...field, aggregations: ["sum", 1] }] });
+      await expect(client().registry()).rejects.toThrow(/`aggregations`/);
+    });
+
+    it("throws when dimensions is explicitly null rather than omitted", async () => {
+      respondWith({ fields: [field], dimensions: null });
+      await expect(client().registry()).rejects.toThrow(
+        /`dimensions` is present but not an array -- got null/,
+      );
+    });
   });
 
   describe("query()", () => {
@@ -633,8 +651,22 @@ describe("DataSourceClient response validation", () => {
         total: 1,
       });
       await expect(client().query(querySpec)).rejects.toThrow(
-        /result row is not an object/,
+        /result row is not an object -- got array/,
       );
+    });
+
+    it("names the rejected shape without echoing response data in the error", async () => {
+      respondWith({
+        columns: [{ key: "geoid", type: "geoid" }],
+        rows: [["sensitive-cell-value"]],
+        total: 1,
+        suppression: { applied: "sensitive-flag", rule: "k", affectedRows: 0 },
+      });
+      const error = await client()
+        .query(querySpec)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).not.toContain("sensitive");
     });
 
     it("throws when `total` is not a number", async () => {
@@ -678,6 +710,32 @@ describe("DataSourceClient response validation", () => {
     it("throws when `agents` is not an array", async () => {
       respondWith({ ...temporalWindowBody, agents: {} });
       await expect(client().temporalWindow(ref)).rejects.toThrow(/`agents`/);
+    });
+
+    it("throws when an entry in `agents` is not an object", async () => {
+      respondWith({ ...temporalWindowBody, agents: [null] });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /an entry in `agents` is not an object -- got null/,
+      );
+    });
+
+    it("throws when financial.cycle_context.by_agent is missing", async () => {
+      respondWith({
+        ...temporalWindowBody,
+        financial: { ...temporalWindowBody.financial, cycle_context: {} },
+      });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /cycle_context\.by_agent/,
+      );
+      respondWith({
+        ...temporalWindowBody,
+        financial: {
+          windowed: temporalWindowBody.financial.windowed,
+        },
+      });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /cycle_context\.by_agent/,
+      );
     });
 
     it("throws when `window` is not an object", async () => {
