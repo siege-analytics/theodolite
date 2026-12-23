@@ -1,0 +1,33 @@
+{
+  "name": "theodolite",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "pnpm -r --filter \"@theodolite/*\" typecheck",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "dev": "pnpm --filter @theodolite/mock-backend --filter @theodolite/playground --parallel dev"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.18.0",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^22.10.5",
+    "eslint": "^9.18.0",
+    "eslint-config-prettier": "^10.0.1",
+    "jsdom": "^30.0.1",
+    "prettier": "^3.4.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.20.0",
+    "vitest": "^3.0.2"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "mock-backend"
+  ]
+}
