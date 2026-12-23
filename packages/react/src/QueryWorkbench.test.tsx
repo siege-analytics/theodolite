@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /* SPDX-License-Identifier: Apache-2.0 */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { DataSourceClient } from "@theodolite/core";
 import type {
   DashboardSpec,
   QueryGroup,
@@ -15,17 +16,21 @@ import type {
 // exercise QueryWorkbench's client-swap effect/gating logic in jsdom without
 // rendering charts or maps. The race being tested lives entirely in
 // QueryWorkbench's own effects, not in these children. The canvas stub records
-// the `responses` prop of its latest render, so tests can assert on the data
-// QueryWorkbench hands to its panels without rendering them.
+// the `responses` and `responseErrors` props of its latest render, so tests can
+// assert on the data QueryWorkbench hands to its panels without rendering them.
 const canvas = vi.hoisted(() => ({
   lastResponses: undefined as
     Readonly<Record<string, QueryResponse | undefined>> | undefined,
+  lastResponseErrors: undefined as
+    Readonly<Record<string, string | undefined>> | undefined,
 }));
 vi.mock("./DashboardCanvas", () => ({
   DashboardCanvas: (props: {
     readonly responses: Readonly<Record<string, QueryResponse | undefined>>;
+    readonly responseErrors?: Readonly<Record<string, string | undefined>>;
   }) => {
     canvas.lastResponses = props.responses;
+    canvas.lastResponseErrors = props.responseErrors;
     return null;
   },
 }));
@@ -35,7 +40,10 @@ vi.mock("./DatasetQueryEditor", () => ({ DatasetQueryEditor: () => null }));
 import { QueryWorkbench } from "./QueryWorkbench";
 import { makeMockClient } from "./testClient";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 async function flushMicrotasks(): Promise<void> {
   await act(async () => {
@@ -274,5 +282,88 @@ describe("QueryWorkbench responses staleness on client swap", () => {
     // Race closed: client A's stale rows are no longer handed to the canvas
     // under client B's page.
     expect(canvas.lastResponses?.["primary"]).toBeUndefined();
+  });
+});
+
+describe("QueryWorkbench batch with one rejected response (#13)", () => {
+  const registry: Registry = {
+    vocabularyVersion: "civic-ontology/1.x",
+    fields: [
+      {
+        id: "committee.total_receipts",
+        label: "Total receipts",
+        type: "money",
+        aggregations: ["sum"],
+        levels: ["county"],
+        vintages: ["2024"],
+        temporal: "cycle",
+        suppressionClass: "public",
+        provenance: "mock",
+      },
+      {
+        id: "acs.median_income",
+        label: "Median income",
+        type: "money",
+        aggregations: ["value"],
+        levels: ["county"],
+        vintages: ["2024"],
+        temporal: "vintage",
+        suppressionClass: "public",
+        provenance: "mock",
+      },
+    ],
+    dimensions: [],
+  };
+
+  it("keeps the valid primary results when the acs response is rejected by the client validator", async () => {
+    // A real DataSourceClient over a stubbed fetch, so the strict response
+    // validator is what rejects the malformed acs response.
+    vi.stubGlobal(
+      "fetch",
+      async (_input: string, init?: RequestInit): Promise<Response> => {
+        const spec = JSON.parse(String(init?.body)) as QuerySpec;
+        const acsOnly = spec.select.every((s) => s.field.startsWith("acs."));
+        const body = {
+          columns: [{ key: "geoid", type: "geoid", level: "county" }],
+          rows: [{ geoid: acsOnly ? "48999" : "48001" }],
+          // Malformed for acs: `total` must be a number.
+          total: acsOnly ? "many" : 1,
+        };
+        return new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    );
+    const real = new DataSourceClient("http://validating.test");
+    const c = makeMockClient({
+      entitlement: "staff",
+      registry,
+      queryResponse: (spec) => real.query(spec),
+    });
+
+    await act(async () => {
+      render(<QueryWorkbench client={c.client} />);
+    });
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    // Both datasets were queried (guards against a false pass where the acs
+    // dataset never ran).
+    expect(c.queryCalls).toHaveLength(2);
+
+    // The valid sibling keeps its rows; the rejected dataset has none...
+    await waitFor(() =>
+      expect(canvas.lastResponses?.["primary"]?.rows[0]?.["geoid"]).toBe(
+        "48001",
+      ),
+    );
+    expect(canvas.lastResponses?.["acs"]).toBeUndefined();
+    // ...and carries its own error, which the primary does not.
+    expect(canvas.lastResponseErrors?.["acs"]).toMatch(
+      /DataSourceClient\.query\(\)/,
+    );
+    expect(canvas.lastResponseErrors?.["primary"]).toBeUndefined();
+    expect(screen.getByRole("alert").textContent).toMatch(/total/);
   });
 });
