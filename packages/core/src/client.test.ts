@@ -439,3 +439,315 @@ describe("DataSourceClient tileUrl() dual-shape handling", () => {
     );
   });
 });
+
+// Every response the client hands to consumers is validated at the client
+// boundary. A drifted or malformed backend response must fail with a named
+// error rather than pass through as a typed value.
+describe("DataSourceClient response validation", () => {
+  function respondWith(body: unknown): void {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    );
+  }
+
+  const client = () => new DataSourceClient("http://mock.test");
+
+  const field = {
+    id: "contributions.amount",
+    label: "Amount",
+    type: "money",
+    aggregations: ["sum"],
+    levels: ["county"],
+    vintages: ["2024"],
+    temporal: "cycle",
+    suppressionClass: "bucketed",
+    provenance: "fixture",
+  };
+
+  const querySpec = {
+    select: [{ field: "contributions.amount", agg: "sum" as const }],
+    geography: { level: "county", vintage: "2024" },
+    grain: ["geoid"],
+    limit: 2,
+  };
+
+  const temporalWindowBody = {
+    event: null,
+    window: {
+      start: "2024-01-01",
+      end: null,
+      pre_days: 7,
+      post_days: 7,
+      duration_mode: null,
+    },
+    agents: [],
+    financial: {
+      windowed: { available: false, reason: "no data", grain: null },
+      cycle_context: { by_agent: {}, note: "" },
+    },
+    contract_version: "1",
+  };
+
+  describe("registry()", () => {
+    it("accepts every recognized suppressionClass", async () => {
+      const fields = (["public", "bucketed", "restricted"] as const).map(
+        (suppressionClass, i) => ({ ...field, id: `f${i}`, suppressionClass }),
+      );
+      respondWith({ vocabularyVersion: "v1", fields, dimensions: [] });
+      const registry = await client().registry();
+      expect(registry.fields.map((f) => f.suppressionClass)).toEqual([
+        "public",
+        "bucketed",
+        "restricted",
+      ]);
+    });
+
+    it("throws when a field's suppressionClass is unrecognized instead of treating it as not restricted", async () => {
+      respondWith({
+        vocabularyVersion: "v1",
+        fields: [{ ...field, suppressionClass: "Restricted" }],
+      });
+      await expect(client().registry()).rejects.toThrow(
+        /field "contributions\.amount" has suppressionClass "Restricted"/,
+      );
+    });
+
+    it("throws when a field has no suppressionClass at all", async () => {
+      const withoutClass: Record<string, unknown> = { ...field };
+      delete withoutClass["suppressionClass"];
+      respondWith({ vocabularyVersion: "v1", fields: [withoutClass] });
+      await expect(client().registry()).rejects.toThrow(/suppressionClass/);
+    });
+
+    it("throws when a field is missing a non-empty string id", async () => {
+      respondWith({ vocabularyVersion: "v1", fields: [{ ...field, id: "" }] });
+      await expect(client().registry()).rejects.toThrow(
+        /non-empty string "id"/,
+      );
+    });
+
+    it("throws when a field entry is an array rather than an object", async () => {
+      respondWith({ vocabularyVersion: "v1", fields: [["public"]] });
+      await expect(client().registry()).rejects.toThrow(/is not an object/);
+    });
+
+    it("throws when `fields` is missing or not an array", async () => {
+      respondWith({ vocabularyVersion: "v1" });
+      await expect(client().registry()).rejects.toThrow(/`fields`/);
+      respondWith({ vocabularyVersion: "v1", fields: { id: "x" } });
+      await expect(client().registry()).rejects.toThrow(/`fields`/);
+    });
+
+    it("throws when the response is not an object", async () => {
+      respondWith([field]);
+      await expect(client().registry()).rejects.toThrow(
+        /registry\(\): response is not an object/,
+      );
+    });
+
+    it("throws when a dimension is malformed or array-shaped", async () => {
+      respondWith({
+        vocabularyVersion: "v1",
+        fields: [field],
+        dimensions: [{ id: "party", label: "Party" }],
+      });
+      await expect(client().registry()).rejects.toThrow(/dimension/);
+      respondWith({
+        vocabularyVersion: "v1",
+        fields: [field],
+        dimensions: [["party", "Party", []]],
+      });
+      await expect(client().registry()).rejects.toThrow(/dimension/);
+    });
+
+    it("throws when `dimensions` is present but not an array", async () => {
+      respondWith({ vocabularyVersion: "v1", fields: [], dimensions: {} });
+      await expect(client().registry()).rejects.toThrow(/`dimensions`/);
+    });
+
+    it("normalizes a missing dimensions array and vocabularyVersion", async () => {
+      respondWith({ fields: [field] });
+      const registry = await client().registry();
+      expect(registry.dimensions).toEqual([]);
+      expect(registry.vocabularyVersion).toBe("");
+      expect(registry.fields).toEqual([field]);
+    });
+
+    it("throws when vocabularyVersion is present but not a string", async () => {
+      respondWith({ vocabularyVersion: 1, fields: [] });
+      await expect(client().registry()).rejects.toThrow(/vocabularyVersion/);
+    });
+
+    it("throws when a field's aggregations is missing or not a string array", async () => {
+      const withoutAggregations: Record<string, unknown> = { ...field };
+      delete withoutAggregations["aggregations"];
+      respondWith({ fields: [withoutAggregations] });
+      await expect(client().registry()).rejects.toThrow(
+        /field "contributions\.amount" has a missing or malformed `aggregations`/,
+      );
+      respondWith({ fields: [{ ...field, aggregations: ["sum", 1] }] });
+      await expect(client().registry()).rejects.toThrow(/`aggregations`/);
+    });
+
+    it("throws when dimensions is explicitly null rather than omitted", async () => {
+      respondWith({ fields: [field], dimensions: null });
+      await expect(client().registry()).rejects.toThrow(
+        /`dimensions` is present but not an array -- got null/,
+      );
+    });
+  });
+
+  describe("query()", () => {
+    it("returns a well-formed response including its suppression block", async () => {
+      const body = {
+        columns: [{ key: "geoid", type: "geoid" }],
+        rows: [{ geoid: "48001" }],
+        total: 1,
+        suppression: { applied: true, rule: "k-threshold", affectedRows: 2 },
+      };
+      respondWith(body);
+      await expect(client().query(querySpec)).resolves.toEqual(body);
+    });
+
+    it("omits suppression when the backend does not send one", async () => {
+      respondWith({ columns: [], rows: [], total: 0 });
+      const result = await client().query(querySpec);
+      expect(result).not.toHaveProperty("suppression");
+    });
+
+    it("throws when suppression is present but malformed", async () => {
+      respondWith({
+        columns: [],
+        rows: [],
+        total: 0,
+        suppression: { applied: "yes", rule: "k", affectedRows: 0 },
+      });
+      await expect(client().query(querySpec)).rejects.toThrow(
+        /`suppression` is present but malformed/,
+      );
+    });
+
+    it("throws when a column is not a well-formed {key, type} object", async () => {
+      respondWith({ columns: [{ key: "geoid" }], rows: [], total: 0 });
+      await expect(client().query(querySpec)).rejects.toThrow(/column/);
+    });
+
+    it("throws when `columns` is not an array", async () => {
+      respondWith({ columns: "geoid", rows: [], total: 0 });
+      await expect(client().query(querySpec)).rejects.toThrow(/`columns`/);
+    });
+
+    it("throws when a row is array-shaped rather than an object", async () => {
+      respondWith({
+        columns: [{ key: "geoid", type: "geoid" }],
+        rows: [["48001"]],
+        total: 1,
+      });
+      await expect(client().query(querySpec)).rejects.toThrow(
+        /result row is not an object -- got array/,
+      );
+    });
+
+    it("names the rejected shape without echoing response data in the error", async () => {
+      respondWith({
+        columns: [{ key: "geoid", type: "geoid" }],
+        rows: [["sensitive-cell-value"]],
+        total: 1,
+        suppression: { applied: "sensitive-flag", rule: "k", affectedRows: 0 },
+      });
+      const error = await client()
+        .query(querySpec)
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).not.toContain("sensitive");
+    });
+
+    it("throws when `total` is not a number", async () => {
+      respondWith({ columns: [], rows: [], total: "0" });
+      await expect(client().query(querySpec)).rejects.toThrow(/`total`/);
+    });
+
+    it("throws when the response is not an object", async () => {
+      respondWith(null);
+      await expect(client().query(querySpec)).rejects.toThrow(
+        /query\(\): response is not an object/,
+      );
+    });
+  });
+
+  describe("temporalWindow()", () => {
+    const ref = { event: "event-1" };
+
+    it("returns a well-formed response unchanged", async () => {
+      respondWith(temporalWindowBody);
+      await expect(client().temporalWindow(ref)).resolves.toEqual(
+        temporalWindowBody,
+      );
+    });
+
+    it("throws when financial.windowed.available is not a boolean", async () => {
+      respondWith({
+        ...temporalWindowBody,
+        financial: { ...temporalWindowBody.financial, windowed: {} },
+      });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /windowed\.available/,
+      );
+    });
+
+    it("throws when `financial` is missing", async () => {
+      respondWith({ ...temporalWindowBody, financial: undefined });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(/`financial`/);
+    });
+
+    it("throws when `agents` is not an array", async () => {
+      respondWith({ ...temporalWindowBody, agents: {} });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(/`agents`/);
+    });
+
+    it("throws when an entry in `agents` is not an object", async () => {
+      respondWith({ ...temporalWindowBody, agents: [null] });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /an entry in `agents` is not an object -- got null/,
+      );
+    });
+
+    it("throws when financial.cycle_context.by_agent is missing", async () => {
+      respondWith({
+        ...temporalWindowBody,
+        financial: { ...temporalWindowBody.financial, cycle_context: {} },
+      });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /cycle_context\.by_agent/,
+      );
+      respondWith({
+        ...temporalWindowBody,
+        financial: {
+          windowed: temporalWindowBody.financial.windowed,
+        },
+      });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /cycle_context\.by_agent/,
+      );
+    });
+
+    it("throws when `window` is not an object", async () => {
+      respondWith({ ...temporalWindowBody, window: "2024-01-01" });
+      await expect(client().temporalWindow(ref)).rejects.toThrow(/`window`/);
+    });
+
+    it("throws when the response is not an object", async () => {
+      respondWith("nope");
+      await expect(client().temporalWindow(ref)).rejects.toThrow(
+        /temporalWindow\(\): response is not an object/,
+      );
+    });
+  });
+});

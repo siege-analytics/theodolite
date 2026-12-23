@@ -88,9 +88,12 @@ Response:
     { "geoid": "48453", "total": 1284500, "mhi": 78310 },
     { "geoid": "48491", "total": 402118, "mhi": 96044 }
   ],
+  "total": 2,
   "suppression": { "applied": true, "rule": "k>=10", "affectedRows": 3 }
 }
 ```
+
+- `total` (required, number) is the number of result rows the query matched before `limit` was applied; it may exceed `rows.length`.
 
 - The backend **applies suppression/entitlement here**. A cell the caller can't see is returned bucketed (`{"total":"[100000,250000)"}`) or `null` with `suppressed:true`, never as a raw value.
 - `grain: ["geoid"]` is the map/choropleth path; other grains (`["party"]`, `["cycle"]`) feed chart panels.
@@ -131,6 +134,7 @@ A backend MAY return the canonical object either bare or enveloped under a top-l
 ## Notes for implementers
 - All four endpoints are **read-only**. Theodolite issues no writes.
 - Suppression and entitlement are **never** the client's responsibility — enforce them in §2/§1 and describe them in §4.
+- The reference `DataSourceClient` validates every `/registry`, `/query`, `/capabilities` and temporal-window response before trusting it, and rejects a malformed one with a named error. In particular, every registry field must carry a `suppressionClass` of `public`, `bucketed` or `restricted`; a missing or unrecognized value is an error, never treated as `public`.
 - The **vocabulary** (`field.id` names + `levels`) should follow a shared ontology so a dashboard spec saved against one backend can be opened against another that shares the vocabulary.
 - A **mock backend** implementing this contract with fixtures ships in `mock-backend/` so the UI is fully buildable and testable with no real data source.
 - This is **v0/draft** — the three spec schemas (query, panel, dashboard) and these endpoints are the product's public API; version them deliberately.

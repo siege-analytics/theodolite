@@ -168,8 +168,18 @@ export function AgentPage({
 
   const { level, vintage } = spec.geography;
   const geometryKind = spec.geometryKind;
+  // Geometry exists only for levels the backend advertises in
+  // `capabilities.levels` (data-source contract §4). A page whose geography
+  // level is not advertised -- e.g. one keyed by a non-geographic entity
+  // level -- has no map layer: requesting features for it would only fail,
+  // so the map renders an explicit "no map" state instead of an error.
+  const mapLevelAdvertised = capabilities?.levels.includes(level) === true;
   useEffect(() => {
     if (!registryReady || readyClientRef.current !== client) {
+      return;
+    }
+    if (!mapLevelAdvertised) {
+      setFeatures(undefined);
       return;
     }
     let cancelled = false;
@@ -189,7 +199,7 @@ export function AgentPage({
     return () => {
       cancelled = true;
     };
-  }, [client, level, vintage, geometryKind, registryReady]);
+  }, [client, level, vintage, geometryKind, registryReady, mapLevelAdvertised]);
 
   const datasets = spec.datasets;
   useEffect(() => {
@@ -432,7 +442,9 @@ export function AgentPage({
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <div className="agent-page-map">
-        {mapResponse && features ? (
+        {registryReady && !mapLevelAdvertised ? (
+          <p>No map is available for this view.</p>
+        ) : mapResponse && features ? (
           <ChoroplethMap
             features={features}
             response={mapResponse}

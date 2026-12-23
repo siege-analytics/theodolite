@@ -1,10 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type {
   Capabilities,
+  DimensionDef,
   FeatureCollection,
+  FieldDef,
   GeometryKind,
+  QueryCell,
+  QueryColumn,
   QueryResponse,
   Registry,
+  SuppressionClass,
   TemporalWindowRef,
   TemporalWindowResponse,
 } from "./contract";
@@ -88,8 +93,46 @@ export class DataSourceClient implements DataSourceClientLike {
     };
   }
 
+  /**
+   * Validated before it is trusted, the same discipline `capabilities()`
+   * applies. `suppressionClass` is the registry's gating signal:
+   * `restrictedFieldIds()`/`bucketedFieldIds()` (@theodolite/query) compare
+   * it with a plain `===`, so a missing or unrecognized value must fail loud
+   * here rather than silently read as "not restricted / not bucketed"
+   * downstream and render or export the field as if it were public.
+   *
+   * `vocabularyVersion` is informational only. A backend that omits it gets
+   * an empty string; a present but non-string value is treated as drift and
+   * rejected. An omitted `dimensions` array is normalized to `[]`; an
+   * explicit non-array value (including `null`) is rejected.
+   */
   async registry(): Promise<Registry> {
-    return this.getJson<Registry>(defaultPaths.registry);
+    const raw = await this.getJson<unknown>(defaultPaths.registry);
+    if (!isPlainObject(raw)) {
+      throw new Error(
+        "DataSourceClient.registry(): response is not an object -- got " +
+          `${describeValue(raw)}.`,
+      );
+    }
+    const vocabularyVersion = raw["vocabularyVersion"];
+    if (
+      vocabularyVersion !== undefined &&
+      typeof vocabularyVersion !== "string"
+    ) {
+      throw new Error(
+        "DataSourceClient.registry(): `vocabularyVersion` is present but not " +
+          `a string -- got ${describeValue(vocabularyVersion)}.`,
+      );
+    }
+    const fields = raw["fields"];
+    assertValidRegistryFields(fields);
+    const dimensions = raw["dimensions"];
+    assertValidRegistryDimensions(dimensions);
+    return {
+      vocabularyVersion: vocabularyVersion ?? "",
+      fields,
+      dimensions: dimensions ?? [],
+    };
   }
 
   /**
@@ -115,6 +158,13 @@ export class DataSourceClient implements DataSourceClientLike {
     return capabilities;
   }
 
+  /**
+   * The response is validated before it is trusted. `readJson`'s parse is a
+   * type assertion, not a runtime check, so without this a malformed
+   * response would surface as a contextless TypeError deep inside a
+   * consumer. `suppression`, when present, is a server-enforced gating
+   * signal, so a malformed one throws rather than silently passing through.
+   */
   async query(spec: QuerySpec): Promise<QueryResponse> {
     const response = await fetch(`${this.baseUrl}${defaultPaths.query}`, {
       method: "POST",
@@ -122,7 +172,14 @@ export class DataSourceClient implements DataSourceClientLike {
       headers: this.headers({ "content-type": "application/json" }),
       body: JSON.stringify(spec),
     });
-    return readJson<QueryResponse>(response, defaultPaths.query);
+    const raw = await readJson<unknown>(response, defaultPaths.query);
+    assertValidQueryResponse(raw);
+    return {
+      columns: raw.columns,
+      rows: raw.rows as ReadonlyArray<Readonly<Record<string, QueryCell>>>,
+      total: raw.total,
+      ...(raw.suppression ? { suppression: raw.suppression } : {}),
+    };
   }
 
   /**
@@ -197,6 +254,11 @@ export class DataSourceClient implements DataSourceClientLike {
     );
   }
 
+  /**
+   * The wire shape is already `TemporalWindowResponse`; it is validated
+   * (not reshaped) so a drifted response fails with a named error at the
+   * client boundary instead of a TypeError inside a timeline chart.
+   */
   async temporalWindow(
     ref: TemporalWindowRef,
   ): Promise<TemporalWindowResponse> {
@@ -218,9 +280,11 @@ export class DataSourceClient implements DataSourceClientLike {
     if (ref.cycle !== undefined) {
       params.set("cycle", String(ref.cycle));
     }
-    return this.getJson<TemporalWindowResponse>(
+    const raw = await this.getJson<unknown>(
       `${defaultPaths.temporalWindow}?${params.toString()}`,
     );
+    assertValidTemporalWindowResponse(raw);
+    return raw;
   }
 
   private async getJson<T>(path: string): Promise<T> {
@@ -239,6 +303,248 @@ export class DataSourceClient implements DataSourceClientLike {
  */
 function isPlainObject(x: unknown): x is Record<string, unknown> {
   return typeof x === "object" && x !== null && !Array.isArray(x);
+}
+
+/**
+ * Names the kind of a rejected value ("null", "array", "string", ...) for
+ * the registry/query/temporal-window validators' error messages. Those
+ * errors can surface in viewer-facing alerts, so they describe the shape
+ * that was wrong without echoing response data.
+ */
+function describeValue(x: unknown): string {
+  if (x === null) return "null";
+  if (Array.isArray(x)) return "array";
+  return typeof x;
+}
+
+function isStringArray(x: unknown): x is string[] {
+  return Array.isArray(x) && x.every((v) => typeof v === "string");
+}
+
+/**
+ * Validates the parts of a `/query` response that `query()` and its
+ * consumers dereference: `columns` (each a `{key, type}` object with
+ * non-empty strings), `rows` (each a plain object), a numeric `total`, and
+ * an optional `suppression` block.
+ */
+function assertValidQueryResponse(resp: unknown): asserts resp is {
+  readonly columns: readonly QueryColumn[];
+  readonly rows: ReadonlyArray<Record<string, unknown>>;
+  readonly total: number;
+  readonly suppression?: QueryResponse["suppression"];
+} {
+  if (!isPlainObject(resp)) {
+    throw new Error(
+      "DataSourceClient.query(): response is not an object -- got " +
+        `${describeValue(resp)}.`,
+    );
+  }
+  const columns = resp["columns"];
+  if (!Array.isArray(columns)) {
+    throw new Error(
+      "DataSourceClient.query(): response's `columns` is not an array -- " +
+        `got ${describeValue(columns)}.`,
+    );
+  }
+  for (const column of columns) {
+    if (
+      !isPlainObject(column) ||
+      typeof column["key"] !== "string" ||
+      column["key"].length === 0 ||
+      typeof column["type"] !== "string" ||
+      column["type"].length === 0
+    ) {
+      throw new Error(
+        "DataSourceClient.query(): a column is not a well-formed " +
+          "{key, type} object with non-empty string values.",
+      );
+    }
+  }
+  const rows = resp["rows"];
+  if (!Array.isArray(rows)) {
+    throw new Error(
+      "DataSourceClient.query(): response's `rows` is not an array -- " +
+        `got ${describeValue(rows)}.`,
+    );
+  }
+  for (const row of rows) {
+    if (!isPlainObject(row)) {
+      throw new Error(
+        "DataSourceClient.query(): a result row is not an object -- got " +
+          `${describeValue(row)}.`,
+      );
+    }
+  }
+  if (typeof resp["total"] !== "number") {
+    throw new Error(
+      "DataSourceClient.query(): response's `total` is not a number -- " +
+        `got ${describeValue(resp["total"])}.`,
+    );
+  }
+  const suppression = resp["suppression"];
+  if (suppression !== undefined) {
+    if (
+      !isPlainObject(suppression) ||
+      typeof suppression["applied"] !== "boolean" ||
+      typeof suppression["rule"] !== "string" ||
+      typeof suppression["affectedRows"] !== "number"
+    ) {
+      throw new Error(
+        "DataSourceClient.query(): response's `suppression` is present but " +
+          "malformed (expected {applied: boolean, rule: string, affectedRows: " +
+          "number}) -- suppression is a server-enforced gating signal and " +
+          "must not silently pass through malformed.",
+      );
+    }
+  }
+}
+
+/**
+ * Validates the parts of a temporal-window response that a timeline
+ * consumer dereferences unconditionally: `agents` (each an object),
+ * `window`, `financial.windowed.available` (which selects the panel's
+ * render state) and `financial.cycle_context.by_agent`.
+ * This guards against crashes on a drifted response; it is not a privilege
+ * boundary.
+ */
+function assertValidTemporalWindowResponse(
+  resp: unknown,
+): asserts resp is TemporalWindowResponse {
+  if (!isPlainObject(resp)) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response is not an object -- got " +
+        `${describeValue(resp)}.`,
+    );
+  }
+  const agents = resp["agents"];
+  if (!Array.isArray(agents)) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's `agents` is not an " +
+        `array -- got ${describeValue(agents)}.`,
+    );
+  }
+  for (const agent of agents) {
+    if (!isPlainObject(agent)) {
+      throw new Error(
+        "DataSourceClient.temporalWindow(): an entry in `agents` is not an " +
+          `object -- got ${describeValue(agent)}.`,
+      );
+    }
+  }
+  const financial = resp["financial"];
+  if (!isPlainObject(financial)) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's `financial` is not " +
+        `an object -- got ${describeValue(financial)}.`,
+    );
+  }
+  const windowed = financial["windowed"];
+  if (!isPlainObject(windowed) || typeof windowed["available"] !== "boolean") {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's " +
+        "`financial.windowed.available` is missing or not a boolean.",
+    );
+  }
+  const cycleContext = financial["cycle_context"];
+  if (
+    !isPlainObject(cycleContext) ||
+    !isPlainObject(cycleContext["by_agent"])
+  ) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's " +
+        "`financial.cycle_context.by_agent` is missing or not an object.",
+    );
+  }
+  if (!isPlainObject(resp["window"])) {
+    throw new Error(
+      "DataSourceClient.temporalWindow(): response's `window` is not an " +
+        `object -- got ${describeValue(resp["window"])}.`,
+    );
+  }
+}
+
+const KNOWN_SUPPRESSION_CLASSES: ReadonlySet<SuppressionClass> = new Set([
+  "public",
+  "bucketed",
+  "restricted",
+]);
+
+/**
+ * Validates the registry's `fields` array: each entry must be a plain
+ * object with a non-empty string `id`, a string-array `aggregations` (the
+ * query builder reads its first entry) and a recognized `suppressionClass`
+ * (see `registry()` for why the latter must fail loud).
+ */
+function assertValidRegistryFields(
+  fields: unknown,
+): asserts fields is readonly FieldDef[] {
+  if (!Array.isArray(fields)) {
+    throw new Error(
+      "DataSourceClient.registry(): response's `fields` is missing or not " +
+        `an array -- got ${describeValue(fields)}.`,
+    );
+  }
+  for (const field of fields) {
+    if (!isPlainObject(field)) {
+      throw new Error(
+        `DataSourceClient.registry(): a field is not an object -- got ${describeValue(field)}.`,
+      );
+    }
+    if (typeof field["id"] !== "string" || field["id"].length === 0) {
+      throw new Error(
+        'DataSourceClient.registry(): a field is missing a non-empty string "id".',
+      );
+    }
+    if (!isStringArray(field["aggregations"])) {
+      throw new Error(
+        `DataSourceClient.registry(): field "${field["id"]}" has a missing or ` +
+          "malformed `aggregations` (expected an array of strings).",
+      );
+    }
+    if (
+      !KNOWN_SUPPRESSION_CLASSES.has(
+        field["suppressionClass"] as SuppressionClass,
+      )
+    ) {
+      throw new Error(
+        `DataSourceClient.registry(): field "${field["id"]}" has suppressionClass ` +
+          `${JSON.stringify(field["suppressionClass"])}, not one of "public" | "bucketed" | ` +
+          '"restricted" -- suppressionClass gates whether this field may be rendered ' +
+          "un-bucketed and must not silently pass through an unrecognized value.",
+      );
+    }
+  }
+}
+
+/**
+ * Validates the registry's optional `dimensions` array: when present, each
+ * entry needs a string `id`, a string `label` and an array `values`.
+ */
+function assertValidRegistryDimensions(
+  dimensions: unknown,
+): asserts dimensions is readonly DimensionDef[] | undefined {
+  if (dimensions === undefined) {
+    return;
+  }
+  if (!Array.isArray(dimensions)) {
+    throw new Error(
+      "DataSourceClient.registry(): response's `dimensions` is present but " +
+        `not an array -- got ${describeValue(dimensions)}.`,
+    );
+  }
+  for (const dimension of dimensions) {
+    if (
+      !isPlainObject(dimension) ||
+      typeof dimension["id"] !== "string" ||
+      typeof dimension["label"] !== "string" ||
+      !Array.isArray(dimension["values"])
+    ) {
+      throw new Error(
+        "DataSourceClient.registry(): a dimension is missing a string " +
+          '"id", a string "label", or an array "values".',
+      );
+    }
+  }
 }
 
 const KNOWN_ENTITLEMENT_TIERS: ReadonlySet<Capabilities["entitlement"]> =
