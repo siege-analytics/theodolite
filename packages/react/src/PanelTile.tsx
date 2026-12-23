@@ -21,6 +21,7 @@ export function PanelTile({
   panel,
   datasets,
   response,
+  responseError,
   overlayResponse,
   overlayTitle,
   features,
@@ -40,6 +41,12 @@ export function PanelTile({
   readonly panel: PanelSpec;
   readonly datasets: readonly { readonly id: string; readonly title: string }[];
   readonly response: QueryResponse | undefined;
+  /**
+   * Set when this panel's dataset query was rejected (e.g. by the client's
+   * response validators). The panel shows an error state instead of staying
+   * blank; the raw message is not rendered here.
+   */
+  readonly responseError?: string | undefined;
   readonly overlayResponse: QueryResponse | undefined;
   readonly overlayTitle: string | undefined;
   readonly features: FeatureCollection | undefined;
@@ -64,6 +71,15 @@ export function PanelTile({
   readonly softRenderKeys?: readonly string[] | undefined;
 }) {
   const layout = panel.layout ?? defaultLayoutForIndex(panel.kind, 0);
+  // sankey and timeline panels do not render from the dataset `response`.
+  const showResponseError =
+    response === undefined &&
+    responseError !== undefined &&
+    panel.kind !== "sankey" &&
+    panel.kind !== "timeline";
+  const datasetTitle =
+    datasets.find((dataset) => dataset.id === panel.datasetId)?.title ??
+    panel.datasetId;
   return (
     <article
       className="tile"
@@ -223,6 +239,11 @@ export function PanelTile({
           </button>
         ) : null}
       </header>
+      {showResponseError ? (
+        <p role="alert" className="tile-error">
+          Could not load {datasetTitle}.
+        </p>
+      ) : null}
       {panel.kind === "map" && response && features ? (
         <ChoroplethMap
           features={features}

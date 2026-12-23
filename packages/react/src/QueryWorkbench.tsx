@@ -33,6 +33,7 @@ import { DashboardCanvas } from "./DashboardCanvas";
 import { DashboardFilterBar } from "./DashboardFilterBar";
 import { DatasetQueryEditor } from "./DatasetQueryEditor";
 import { sameGroup, toBuilderFields, toBuilderQuery } from "./queryBuilder";
+import { settleKeyed } from "./settled";
 
 export function QueryWorkbench({
   client,
@@ -56,6 +57,10 @@ export function QueryWorkbench({
   const [queryDatasetId, setQueryDatasetId] = useState("primary");
   const [responses, setResponses] = useState<
     Readonly<Record<string, QueryResponse>>
+  >({});
+  // Per-dataset query rejections, keyed by dataset.id like `responses`.
+  const [responseErrors, setResponseErrors] = useState<
+    Readonly<Record<string, string>>
   >({});
   const [error, setError] = useState<string | undefined>();
   const [vintages, setVintages] = useState<readonly string[]>(["2024"]);
@@ -107,6 +112,7 @@ export function QueryWorkbench({
     setRegistryReady(false);
     readyClientRef.current = undefined;
     setResponses({});
+    setResponseErrors({});
     setFeatures(undefined);
     void (async () => {
       try {
@@ -382,25 +388,20 @@ export function QueryWorkbench({
       return;
     }
     let cancelled = false;
-    void Promise.all(
-      applied.map((dataset) =>
-        client
-          .query(dataset.query)
-          .then((result) => [dataset.id, result] as const),
+    // Each dataset settles independently: a rejected response (e.g. refused
+    // by the client's response validators) marks only its own dataset as
+    // failed, and panels on its valid siblings keep their data.
+    void settleKeyed(
+      applied.map(
+        (dataset) => [dataset.id, () => client.query(dataset.query)] as const,
       ),
-    )
-      .then((entries) => {
-        if (!cancelled) {
-          setResponses(Object.fromEntries(entries));
-          setError(undefined);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) {
-          setResponses({});
-          setError(String(caught));
-        }
-      });
+    ).then(({ values, errors, firstError }) => {
+      if (!cancelled) {
+        setResponses(values);
+        setResponseErrors(errors);
+        setError(firstError);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -602,6 +603,7 @@ export function QueryWorkbench({
         panels={panels}
         datasets={datasets}
         responses={responses}
+        responseErrors={responseErrors}
         features={features}
         projectionCode={projectionCode}
         selectedGeoid={selectedGeoid}
