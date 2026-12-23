@@ -22,6 +22,7 @@ import {
 import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
+import { settleKeyed } from "./settled";
 
 /**
  * Ceiling on a "See all" requery's expanded `limit`. Re-issue with
@@ -90,10 +91,23 @@ export function AgentPage({
   const [temporalResponses, setTemporalResponses] = useState<
     Readonly<Record<string, TemporalWindowResponse>>
   >({});
+  // Per-request rejections, so one rejected response (e.g. refused by the
+  // client's response validators) shows its own error state without
+  // discarding its valid siblings. Keyed like the response maps they shadow:
+  // dataset.id for dataset queries, facet.id for timeline facets.
+  const [datasetErrors, setDatasetErrors] = useState<
+    Readonly<Record<string, string>>
+  >({});
+  const [temporalErrors, setTemporalErrors] = useState<
+    Readonly<Record<string, string>>
+  >({});
   // In-flight guard so a double-click on "See all" cannot fire two overlapping
   // requeries for the same facet. A ref (not state) because it never needs to
   // trigger a render on its own -- the loading affordance is "nothing changes
-  // yet", not a spinner.
+  // yet", not a spinner. Replaced (not cleared) on a client swap: each
+  // requery releases its marker from the set it was added to, so a swapped-
+  // out client's requery settling late cannot release the new client's
+  // marker for the same facet.
   const expandingFacetIdsRef = useRef<Set<string>>(new Set());
   // The client whose registry+capabilities have actually resolved. Tracked in a
   // ref set SYNCHRONOUSLY (not via setState, which batches) so the data effects
@@ -127,10 +141,12 @@ export function AgentPage({
     setRegistryReady(false);
     readyClientRef.current = undefined;
     setExpandedResponses({});
-    expandingFacetIdsRef.current.clear();
+    expandingFacetIdsRef.current = new Set();
     setResponses({});
     setFeatures(undefined);
     setTemporalResponses({});
+    setDatasetErrors({});
+    setTemporalErrors({});
     void (async () => {
       try {
         const [nextRegistry, nextCapabilities] = await Promise.all([
@@ -228,23 +244,19 @@ export function AgentPage({
           : dataset.query,
       }))
       .filter(({ query }) => query.select.length > 0);
-    void Promise.all(
-      toDispatch.map(({ id, query }) =>
-        client.query(query).then((result) => [id, result] as const),
+    // Each dataset settles independently: a rejected response marks only its
+    // own dataset as failed, and its valid siblings still render.
+    void settleKeyed(
+      toDispatch.map(
+        ({ id, query }) => [id, () => client.query(query)] as const,
       ),
-    )
-      .then((entries) => {
-        if (!cancelled) {
-          setResponses(Object.fromEntries(entries));
-          setError(undefined);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) {
-          setResponses({});
-          setError(String(caught));
-        }
-      });
+    ).then(({ values, errors, firstError }) => {
+      if (!cancelled) {
+        setResponses(values);
+        setDatasetErrors(errors);
+        setError(firstError);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -274,25 +286,19 @@ export function AgentPage({
       return;
     }
     let cancelled = false;
-    void Promise.all(
-      timelineFacets.map((facet) =>
-        client
-          .temporalWindow(facet.temporalRef)
-          .then((result) => [facet.id, result] as const),
+    // Same per-facet containment as the dataset fetch above.
+    void settleKeyed(
+      timelineFacets.map(
+        (facet) =>
+          [facet.id, () => client.temporalWindow(facet.temporalRef)] as const,
       ),
-    )
-      .then((entries) => {
-        if (!cancelled) {
-          setTemporalResponses(Object.fromEntries(entries));
-          setError(undefined);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (!cancelled) {
-          setTemporalResponses({});
-          setError(String(caught));
-        }
-      });
+    ).then(({ values, errors, firstError }) => {
+      if (!cancelled) {
+        setTemporalResponses(values);
+        setTemporalErrors(errors);
+        setError(firstError);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -400,7 +406,8 @@ export function AgentPage({
     if (queryToSend.select.length === 0) {
       return;
     }
-    expandingFacetIdsRef.current.add(facet.id);
+    const inFlight = expandingFacetIdsRef.current;
+    inFlight.add(facet.id);
     void client
       .query(queryToSend)
       .then((result) => {
@@ -415,10 +422,18 @@ export function AgentPage({
         setExpandedResponses((prev) => ({ ...prev, [facet.id]: gated }));
       })
       .catch((caught: unknown) => {
+        // Same client gate as the success path: a swapped-out client's
+        // rejection must not surface in the new client's page.
+        if (readyClientRef.current !== requestingClient) {
+          return;
+        }
         setError(String(caught));
       })
       .finally(() => {
-        expandingFacetIdsRef.current.delete(facet.id);
+        // `inFlight` is the requesting client's set; after a swap it is no
+        // longer the current one, so this cannot release the new client's
+        // marker for the same facet.
+        inFlight.delete(facet.id);
       });
   }
 
@@ -453,6 +468,8 @@ export function AgentPage({
             mapView={mapView}
             onSelect={setSelectedGeoid}
           />
+        ) : datasetErrors[spec.map.datasetId] !== undefined ? (
+          <p role="alert">Could not load map data.</p>
         ) : (
           <p>Loading map...</p>
         )}
@@ -470,6 +487,8 @@ export function AgentPage({
                     selectedKey={selectedGeoid}
                     onSelect={setSelectedGeoid}
                   />
+                ) : temporalErrors[facet.id] !== undefined ? (
+                  <p role="alert">Could not load {facet.title}.</p>
                 ) : (
                   <p>Loading {facet.title}...</p>
                 )}
@@ -501,6 +520,8 @@ export function AgentPage({
                     (datasetId && softRenderByDataset[datasetId]) || []
                   }
                 />
+              ) : datasetId && datasetErrors[datasetId] !== undefined ? (
+                <p role="alert">Could not load {facet.title}.</p>
               ) : (
                 <p>Loading {facet.title}...</p>
               )}
