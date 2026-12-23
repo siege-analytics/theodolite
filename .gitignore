@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.turbo/
+.vite/
+*.log
+.DS_Store
+.env
+.env.*
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+* 2.ts
+* 2.tsx
+* 2.md
+* 2.yml

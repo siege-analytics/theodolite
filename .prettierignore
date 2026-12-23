@@ -1,0 +1,9 @@
+node_modules
+.pnpm-store
+dist
+coverage
+pnpm-lock.yaml
+LICENSE
+docs
+CURSOR_KICKOFF.md
+README.md

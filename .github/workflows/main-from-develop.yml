@@ -1,0 +1,22 @@
+name: main-from-develop
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  from-develop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require develop (or release/hotfix)
+        run: |
+          head="${{ github.head_ref }}"
+          case "$head" in
+            develop|release/*|hotfix/*)
+              echo "ok: $head"
+              ;;
+            *)
+              echo "PRs to main must come from develop (got $head)"
+              exit 1
+              ;;
+          esac
