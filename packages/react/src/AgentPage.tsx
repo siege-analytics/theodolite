@@ -22,7 +22,7 @@ import {
 import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
-import { settleKeyed } from "./settled";
+import { settleKeyed, withoutKey } from "./settled";
 
 /**
  * Ceiling on a "See all" requery's expanded `limit`. Re-issue with
@@ -245,11 +245,26 @@ export function AgentPage({
       }))
       .filter(({ query }) => query.select.length > 0);
     // Each dataset settles independently: a rejected response marks only its
-    // own dataset as failed, and its valid siblings still render.
+    // own dataset as failed, and its valid siblings still render. A rejection
+    // is shown as soon as it happens, not after a slow sibling settles.
+    let reportedRejection = false;
     void settleKeyed(
       toDispatch.map(
         ({ id, query }) => [id, () => client.query(query)] as const,
       ),
+      {
+        onRejected: (id, message) => {
+          if (cancelled) {
+            return;
+          }
+          setResponses((prev) => withoutKey(prev, id));
+          setDatasetErrors((prev) => ({ ...prev, [id]: message }));
+          if (!reportedRejection) {
+            reportedRejection = true;
+            setError(message);
+          }
+        },
+      },
     ).then(({ values, errors, firstError }) => {
       if (!cancelled) {
         setResponses(values);
@@ -287,11 +302,25 @@ export function AgentPage({
     }
     let cancelled = false;
     // Same per-facet containment as the dataset fetch above.
+    let reportedRejection = false;
     void settleKeyed(
       timelineFacets.map(
         (facet) =>
           [facet.id, () => client.temporalWindow(facet.temporalRef)] as const,
       ),
+      {
+        onRejected: (id, message) => {
+          if (cancelled) {
+            return;
+          }
+          setTemporalResponses((prev) => withoutKey(prev, id));
+          setTemporalErrors((prev) => ({ ...prev, [id]: message }));
+          if (!reportedRejection) {
+            reportedRejection = true;
+            setError(message);
+          }
+        },
+      },
     ).then(({ values, errors, firstError }) => {
       if (!cancelled) {
         setTemporalResponses(values);

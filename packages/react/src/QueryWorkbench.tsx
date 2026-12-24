@@ -33,7 +33,7 @@ import { DashboardCanvas } from "./DashboardCanvas";
 import { DashboardFilterBar } from "./DashboardFilterBar";
 import { DatasetQueryEditor } from "./DatasetQueryEditor";
 import { sameGroup, toBuilderFields, toBuilderQuery } from "./queryBuilder";
-import { settleKeyed } from "./settled";
+import { settleKeyed, withoutKey } from "./settled";
 
 export function QueryWorkbench({
   client,
@@ -390,11 +390,26 @@ export function QueryWorkbench({
     let cancelled = false;
     // Each dataset settles independently: a rejected response (e.g. refused
     // by the client's response validators) marks only its own dataset as
-    // failed, and panels on its valid siblings keep their data.
+    // failed, and panels on its valid siblings keep their data. A rejection is
+    // shown as soon as it happens, not after a slow sibling settles.
+    let reportedRejection = false;
     void settleKeyed(
       applied.map(
         (dataset) => [dataset.id, () => client.query(dataset.query)] as const,
       ),
+      {
+        onRejected: (id, message) => {
+          if (cancelled) {
+            return;
+          }
+          setResponses((prev) => withoutKey(prev, id));
+          setResponseErrors((prev) => ({ ...prev, [id]: message }));
+          if (!reportedRejection) {
+            reportedRejection = true;
+            setError(message);
+          }
+        },
+      },
     ).then(({ values, errors, firstError }) => {
       if (!cancelled) {
         setResponses(values);

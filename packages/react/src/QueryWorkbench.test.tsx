@@ -366,4 +366,30 @@ describe("QueryWorkbench batch with one rejected response (#13)", () => {
     expect(canvas.lastResponseErrors?.["primary"]).toBeUndefined();
     expect(screen.getByRole("alert").textContent).toMatch(/total/);
   });
+
+  it("reports the acs rejection while the primary query is still pending", async () => {
+    const c = makeMockClient({
+      entitlement: "staff",
+      registry,
+      queryResponse: (spec) => {
+        if (spec.select.every((s) => s.field.startsWith("acs."))) {
+          throw new Error("DataSourceClient.query(): rejected for test");
+        }
+        return new Promise<never>(() => {});
+      },
+    });
+
+    await act(async () => {
+      render(<QueryWorkbench client={c.client} />);
+    });
+    await flushMicrotasks();
+    await flushMicrotasks();
+
+    expect(c.queryCalls).toHaveLength(2);
+    await waitFor(() =>
+      expect(canvas.lastResponseErrors?.["acs"]).toMatch(/rejected for test/),
+    );
+    expect(canvas.lastResponses?.["primary"]).toBeUndefined();
+    expect(screen.getByRole("alert").textContent).toMatch(/rejected for test/);
+  });
 });
