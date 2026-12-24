@@ -16,6 +16,7 @@ import { ResultScatterChart } from "./ResultScatterChart";
 import { ResultTable } from "./ResultTable";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
+import { VectorOverlayMap } from "./VectorOverlayMap";
 
 export function PanelTile({
   panel,
@@ -280,6 +281,19 @@ export function PanelTile({
               }
             : {})}
           onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "layers" && panel.layers ? (
+        <VectorOverlayMap
+          layers={panel.layers.layers}
+          {...(panel.layers.basemap !== undefined
+            ? { basemap: panel.layers.basemap }
+            : panel.mapView?.basemap !== undefined
+              ? { basemap: panel.mapView.basemap }
+              : {})}
+          {...(panel.layers.projectionCode !== undefined
+            ? { projectionCode: panel.layers.projectionCode }
+            : { projectionCode })}
         />
       ) : null}
       {panel.kind === "chart" && response ? (

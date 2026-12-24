@@ -8,3 +8,4 @@ export { ResultRoseChart } from "./ResultRoseChart";
 export { ResultScatterChart } from "./ResultScatterChart";
 export { ResultTable } from "./ResultTable";
 export { ResultTopNPanel } from "./ResultTopNPanel";
+export { VectorOverlayMap } from "./VectorOverlayMap";
