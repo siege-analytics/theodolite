@@ -175,18 +175,36 @@ Panel `kind` is one of `table`, `map`, `chart` (bar), `line`, `rose`,
 `scatter`, `sankey`, `topN` or `timeline`. The full shapes are in the
 [`@theodolite/core` API reference](reference.md).
 
-When `QueryWorkbench` opens a spec (through `initialSpec`, the
-`dashboard-spec` attribute or "load spec"), it restores:
+`QueryWorkbench` restores a spec only in part, whether it arrives through
+`initialSpec`, the `dashboard-spec` attribute or "load spec". The
+workbench always runs its own two datasets:
+
+- `primary`, built from the whole registry;
+- `acs`, built from the registry's `acs.*` fields, when there are any.
+
+From a loaded spec it takes:
 
 - the panels and their layout;
-- the geography level, vintage and limit (from the first dataset);
-- each dataset's `where` filters;
-- the dashboard filters.
+- the first dataset's geography level and vintage, and its `limit` if the
+  spec sets one. Without a `limit`, the workbench keeps the limit it
+  already had.
+- the `where` group of the datasets whose ids are `primary` and `acs`.
+- three dashboard filters: `geography.vintage`, `geoid` and
+  `contributions.amount`. They come back with fixed operators (`=`, `=`
+  and `>=`), so a saved `contributions.amount <= 100` becomes
+  `contributions.amount >= 100`.
 
-It does **not** keep each dataset's `select` list. The workbench rebuilds
-the selects, and their aliases, from the backend's registry. Against the
-mock backend, the example's single `total` select comes back as the
-registry's fields under registry-derived aliases.
+It does **not** keep:
+
+- each dataset's `select` list. The workbench rebuilds the selects, and
+  their aliases, from the backend's registry. Against the mock backend,
+  the example's single `total` select comes back as the registry's fields
+  under registry-derived aliases.
+- datasets with any other id. Their `where` group is dropped, and panels
+  that reference them get no data.
+- other dashboard filter fields.
+
+The example above uses the ids `primary` and `acs` for this reason.
 
 In a `DashboardSpec`, `sankey` and `timeline` panels don't draw from their
 dataset yet:
