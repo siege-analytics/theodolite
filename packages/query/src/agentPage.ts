@@ -4,12 +4,12 @@ import type {
   AgentFacetSpec,
   AgentMapSpec,
   AgentPageSpec,
-  BasemapId,
   DatasetSpec,
   GeometryKind,
   QueryGeography,
   TemporalWindowRef,
 } from "@theodolite/core";
+import { basemapFromUnknown } from "@theodolite/core";
 import { querySpecFromUnknown } from "./spec";
 
 /**
@@ -137,9 +137,10 @@ function mapFromUnknown(
   ) {
     return undefined;
   }
+  const basemap = basemapFromUnknown(record["basemap"]);
   return {
     datasetId: record["datasetId"],
-    ...(isBasemap(record["basemap"]) ? { basemap: record["basemap"] } : {}),
+    ...(basemap !== undefined ? { basemap } : {}),
     ...(typeof record["measureKey"] === "string"
       ? { measureKey: record["measureKey"] }
       : {}),
@@ -243,10 +244,6 @@ function temporalWindowRefFromUnknown(
     ...(windowPostDays !== undefined ? { windowPostDays } : {}),
     ...(cycle !== undefined ? { cycle } : {}),
   };
-}
-
-function isBasemap(value: unknown): value is BasemapId {
-  return value === "osm" || value === "osm-hot" || value === "none";
 }
 
 function geometryKindFromUnknown(value: unknown): GeometryKind | undefined {

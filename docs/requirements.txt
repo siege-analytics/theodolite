@@ -1,0 +1,6 @@
+# Documentation toolchain (Sphinx + Read the Docs theme, as in
+# siege-analytics/siege_utilities; MyST renders the Markdown pages and the
+# TypeDoc-generated API reference).
+Sphinx==9.2.0
+sphinx-rtd-theme==3.1.1
+myst-parser==5.2.1

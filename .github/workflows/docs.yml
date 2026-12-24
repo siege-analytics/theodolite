@@ -1,0 +1,63 @@
+name: docs
+
+# Builds the Sphinx documentation site (with the TypeDoc API reference) on
+# every pull request, and publishes it to GitHub Pages on pushes to
+# `develop`, the default branch. Docs deploy from `develop` rather than
+# `main` because a push to `main` also cuts an embed release.
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
+      - run: pnpm install --frozen-lockfile
+      - run: pip install -r docs/requirements.txt
+      - name: Generate the API reference (TypeDoc)
+        working-directory: docs
+        run: ../node_modules/.bin/typedoc --options typedoc.json
+      - name: Build the site (warnings are errors)
+        run: sphinx-build -W --keep-going -b html docs/source docs/build/html
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: docs/build/html
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
