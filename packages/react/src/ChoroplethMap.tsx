@@ -5,7 +5,6 @@ import type {
   MapViewSpec,
   QueryResponse,
 } from "@theodolite/core";
-import { isFirstPartyBasemap } from "@theodolite/core";
 import {
   classIndexOf,
   ensureEqualArea,
@@ -17,22 +16,20 @@ import {
   quantileBreaks,
   resolveMeasureKey,
   valuesByGeoid,
-  xyzUrlForBasemap,
 } from "@theodolite/geo";
 import { interpolateBlues } from "d3-scale-chromatic";
 import GeoJSON from "ol/format/GeoJSON";
-import TileLayer from "ol/layer/Tile";
+import type TileLayer from "ol/layer/Tile";
 import VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
 import Overlay from "ol/Overlay";
 import { get as getProjection } from "ol/proj";
-import OSM from "ol/source/OSM";
-import XYZ from "ol/source/XYZ";
 import VectorSource from "ol/source/Vector";
 import Circle from "ol/style/Circle";
 import { Fill, Stroke, Style } from "ol/style";
 import View from "ol/View";
 import "ol/ol.css";
+import { basemapTileLayer } from "./basemapTileLayer";
 
 function withAlpha(color: string, alpha: number): string {
   if (color.startsWith("rgba(")) {
@@ -120,39 +117,6 @@ function paintStyle(
       stroke,
     });
   };
-}
-
-function tileLayerFor(basemap: MapViewSpec["basemap"]): TileLayer | undefined {
-  if (basemap === "none") {
-    return undefined;
-  }
-  const tileUrl = xyzUrlForBasemap(basemap);
-  if (tileUrl === undefined) {
-    return undefined;
-  }
-  if (basemap === "osm") {
-    return new TileLayer({ source: new OSM() });
-  }
-  // A first-party same-origin raster tileset: same XYZ layer as osm-hot, but
-  // the host's own endpoint and attribution (the host bakes brand styling
-  // into the tiles it serves). No external tile host is contacted.
-  if (isFirstPartyBasemap(basemap)) {
-    return new TileLayer({
-      source: new XYZ({
-        url: tileUrl,
-        ...(basemap.attribution !== undefined
-          ? { attributions: basemap.attribution }
-          : {}),
-      }),
-    });
-  }
-  // osm-hot (external).
-  return new TileLayer({
-    source: new XYZ({
-      url: tileUrl,
-      attributions: "© OpenStreetMap contributors",
-    }),
-  });
 }
 
 export const ChoroplethMap = memo(function ChoroplethMap({
@@ -300,7 +264,7 @@ export const ChoroplethMap = memo(function ChoroplethMap({
       map.removeLayer(tileRef.current);
       tileRef.current = null;
     }
-    const next = tileLayerFor(mapView.basemap);
+    const next = basemapTileLayer(mapView.basemap);
     if (next) {
       map.getLayers().insertAt(0, next);
       tileRef.current = next;
