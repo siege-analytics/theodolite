@@ -56,7 +56,33 @@ export type PanelKind =
   | "topN"
   | "timeline";
 
-export type BasemapId = "osm" | "osm-hot" | "none";
+/**
+ * A same-origin ("first-party") basemap the embedding host serves itself,
+ * instead of one of the built-in external OSM tilesets. This exists for a host
+ * whose policy forbids calling any external tile server/CDN (privacy /
+ * self-hosted posture): it supplies its own tile endpoint.
+ *
+ * The `url` MUST be same-origin -- a root-relative template such as
+ * `"/basemap/{z}/{x}/{y}.png"`. An absolute or protocol-relative URL
+ * (`https://...`, `//...`) is rejected by `basemapFromUnknown` and by the
+ * renderer, so this option cannot become a back-door to the very external
+ * hosts it exists to avoid. Brand styling is the host's concern: it serves a
+ * brand-styled raster tileset at that same-origin endpoint.
+ */
+export interface FirstPartyBasemap {
+  readonly kind: "raster-xyz";
+  /** Same-origin XYZ tile template, e.g. `"/basemap/{z}/{x}/{y}.png"`. */
+  readonly url: string;
+  readonly attribution?: string;
+}
+
+/**
+ * The built-in external tilesets (`osm`/`osm-hot`), no basemap (`none`), or a
+ * host-supplied same-origin {@link FirstPartyBasemap}. The string members are
+ * the only ones offered by the workbench UI (`isBasemapId`); the first-party
+ * object is config-/capabilities-injected (see `basemapFromUnknown`).
+ */
+export type BasemapId = "osm" | "osm-hot" | "none" | FirstPartyBasemap;
 
 export interface MapViewSpec {
   readonly basemap: BasemapId;

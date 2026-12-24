@@ -20,6 +20,7 @@ import type {
   QuerySpec,
   Registry,
 } from "@theodolite/core";
+import { basemapFromUnknown } from "@theodolite/core";
 import { defaultLayoutForIndex } from "./layout";
 
 export interface BuilderField {
@@ -742,13 +743,10 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
   let mapView: MapViewSpec | undefined;
   if (typeof mapViewValue === "object" && mapViewValue !== null) {
     const mapRecord = mapViewValue as Record<string, unknown>;
-    if (
-      mapRecord["basemap"] === "osm" ||
-      mapRecord["basemap"] === "osm-hot" ||
-      mapRecord["basemap"] === "none"
-    ) {
+    const basemap = basemapFromUnknown(mapRecord["basemap"]);
+    if (basemap !== undefined) {
       mapView = {
-        basemap: mapRecord["basemap"],
+        basemap,
         ...(typeof mapRecord["measureKey"] === "string"
           ? { measureKey: mapRecord["measureKey"] }
           : {}),

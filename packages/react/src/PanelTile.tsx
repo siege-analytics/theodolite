@@ -133,7 +133,14 @@ export function PanelTile({
               ))}
             </select>
             <select
-              value={panel.mapView?.basemap ?? "osm"}
+              value={
+                // This workbench control offers only the built-in string
+                // basemaps; a config-injected first-party (object) basemap has
+                // no option here, so the control falls back to showing "osm".
+                typeof panel.mapView?.basemap === "string"
+                  ? panel.mapView.basemap
+                  : "osm"
+              }
               onChange={(event) => {
                 const value = event.target.value;
                 if (isBasemapId(value)) {
