@@ -1,0 +1,31 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPointStrategy": "packages",
+  "entryPoints": [
+    "../packages/core",
+    "../packages/query",
+    "../packages/geo",
+    "../packages/charts",
+    "../packages/react",
+    "../packages/embed"
+  ],
+  "packageOptions": {
+    "entryPoints": ["src/index.ts"],
+    "readme": "none"
+  },
+  "name": "Theodolite API",
+  "readme": "none",
+  "plugin": ["typedoc-plugin-markdown"],
+  "out": "source/api",
+  "entryFileName": "index.md",
+  "hidePageHeader": true,
+  "hideBreadcrumbs": true,
+  "useCodeBlocks": true,
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "sourceLinkTemplate": "https://github.com/siege-analytics/theodolite/blob/develop/{path}#L{line}",
+  "disableGit": true,
+  "basePath": "..",
+  "treatWarningsAsErrors": false
+}

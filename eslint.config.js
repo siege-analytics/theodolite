@@ -11,6 +11,8 @@ export default tseslint.config(
       "**/.vite/**",
       "coverage/**",
       "apps/playground/dist/**",
+      // Sphinx output from `make -C docs html` (vendored theme JS).
+      "docs/build/**",
     ],
   },
   js.configs.recommended,
