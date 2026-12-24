@@ -20,6 +20,7 @@ import {
   withRestrictedFieldsOmitted,
 } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
+import type { ChoroplethRenderer } from "./renderer";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
 import { settleKeyed, withoutKey } from "./settled";
@@ -62,9 +63,20 @@ const SEE_ALL_CAP = 500;
 export function AgentPage({
   client,
   spec,
+  renderer: Renderer = ChoroplethMap,
 }: {
   readonly client: DataSourceClientLike;
   readonly spec: AgentPageSpec;
+  /**
+   * Which choropleth engine renders the map stage. Defaults to the
+   * OpenLayers `ChoroplethMap` (equal-area, the civic/national default); a
+   * host may inject `MapLibreChoroplethMap` or any component satisfying
+   * `ChoroplethMapProps`. It is an injected component rather than an engine
+   * string so a bundle includes only the engine it actually imports -- the
+   * default `ChoroplethMap` import here never pulls MapLibre into a host that
+   * does not opt in.
+   */
+  readonly renderer?: ChoroplethRenderer;
 }) {
   const [selectedGeoid, setSelectedGeoid] = useState<string | undefined>();
   const [responses, setResponses] = useState<
@@ -489,7 +501,7 @@ export function AgentPage({
         {registryReady && !mapLevelAdvertised ? (
           <p>No map is available for this view.</p>
         ) : mapResponse && features ? (
-          <ChoroplethMap
+          <Renderer
             features={features}
             response={mapResponse}
             projectionCode={projectionCode}

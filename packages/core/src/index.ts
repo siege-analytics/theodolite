@@ -36,6 +36,7 @@ export type {
   DashboardSpec,
   DatasetRelation,
   DatasetSpec,
+  MapRendererId,
   MapViewSpec,
   PanelKind,
   PanelLayout,

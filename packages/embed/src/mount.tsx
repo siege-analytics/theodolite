@@ -7,6 +7,7 @@ import type {
 } from "@theodolite/core";
 import { DataSourceClient } from "@theodolite/core";
 import { AgentPage, QueryWorkbench } from "@theodolite/react";
+import type { ChoroplethRenderer } from "@theodolite/react";
 import "react-querybuilder/dist/query-builder.css";
 
 /**
@@ -36,6 +37,15 @@ export interface MountOptions {
   readonly createClient?: DataSourceClientFactory | undefined;
   readonly dashboardSpec?: DashboardSpec | undefined;
   readonly agentPageSpec?: AgentPageSpec | undefined;
+  /**
+   * Choropleth renderer for the AgentPage map stage. Injected as a component
+   * (like `client`), so this module never imports a map engine itself and the
+   * embed bundle stays engine-agnostic: a host wanting MapLibre imports
+   * `MapLibreChoroplethMap` from "@theodolite/react/maplibre" and passes it
+   * here. Omitted => AgentPage's default OpenLayers renderer. Ignored for the
+   * QueryWorkbench (dashboardSpec) path.
+   */
+  readonly renderer?: ChoroplethRenderer | undefined;
 }
 
 const plainClientFactory: DataSourceClientFactory = (
@@ -80,7 +90,11 @@ export function mount(el: HTMLElement, options: MountOptions): () => void {
   // is the single place the precedence is enforced regardless of caller).
   root.render(
     options.agentPageSpec ? (
-      <AgentPage client={client} spec={options.agentPageSpec} />
+      <AgentPage
+        client={client}
+        spec={options.agentPageSpec}
+        {...(options.renderer ? { renderer: options.renderer } : {})}
+      />
     ) : (
       <QueryWorkbench client={client} initialSpec={options.dashboardSpec} />
     ),

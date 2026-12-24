@@ -1,10 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { memo, useEffect, useRef } from "react";
-import type {
-  FeatureCollection,
-  MapViewSpec,
-  QueryResponse,
-} from "@theodolite/core";
+import type { MapViewSpec, QueryResponse } from "@theodolite/core";
+import type { ChoroplethMapProps } from "./renderer";
 import {
   ensureEqualArea,
   extentOf,
@@ -114,6 +111,15 @@ function tileLayerFor(basemap: MapViewSpec["basemap"]): TileLayer | undefined {
   });
 }
 
+/**
+ * The OpenLayers implementation of the {@link ChoroplethRenderer} contract --
+ * Theodolite's default engine. It renders in an equal-area projection
+ * (EPSG:5070 via `ensureEqualArea`), which is why it remains the default for
+ * civic/national choropleths where equal-area honesty matters. A host that
+ * wants a Web-Mercator engine (e.g. for local/store-scale maps over its own
+ * first-party tiles) can inject `MapLibreChoroplethMap` instead; both satisfy
+ * the identical {@link ChoroplethMapProps} seam.
+ */
 export const ChoroplethMap = memo(function ChoroplethMap({
   features,
   response,
@@ -123,16 +129,7 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   overlayResponse,
   overlayTitle,
   onSelect,
-}: {
-  readonly features: FeatureCollection;
-  readonly response: QueryResponse;
-  readonly projectionCode: string;
-  readonly selectedGeoid?: string | undefined;
-  readonly mapView?: MapViewSpec;
-  readonly overlayResponse?: QueryResponse;
-  readonly overlayTitle?: string;
-  readonly onSelect?: (geoid: string | undefined) => void;
-}) {
+}: ChoroplethMapProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<OlMap | null>(null);
   const vectorRef = useRef<VectorLayer<VectorSource> | null>(null);

@@ -103,6 +103,12 @@ export default defineConfig({
       "@theodolite/charts": fileURLToPath(
         new URL("../../packages/charts/src/index.ts", import.meta.url),
       ),
+      // More specific than "@theodolite/react" and listed before it so the
+      // subpath export resolves to its own module rather than index.ts +
+      // "/maplibre" (which is how the engine stays out of the default bundle).
+      "@theodolite/react/maplibre": fileURLToPath(
+        new URL("../../packages/react/src/maplibre.ts", import.meta.url),
+      ),
       "@theodolite/react": fileURLToPath(
         new URL("../../packages/react/src/index.ts", import.meta.url),
       ),

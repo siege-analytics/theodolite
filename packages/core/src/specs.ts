@@ -58,6 +58,20 @@ export type PanelKind =
 
 export type BasemapId = "osm" | "osm-hot" | "none";
 
+/**
+ * Canonical identifiers for the map-rendering engines Theodolite ships a
+ * choropleth renderer for. The renderer is host-selectable (see the
+ * `ChoroplethRenderer` seam in `@theodolite/react`): `"openlayers"` is the
+ * default and renders equal-area (EPSG:5070) choropleths honestly, which is
+ * why it stays the civic/national default; `"maplibre"` is a Web-Mercator
+ * engine a host may opt into for local/store-scale maps served from its own
+ * first-party vector/raster tiles. This is a serializable label for config
+ * and tooling (e.g. a playground toggle or a future spec field); AgentPage
+ * itself takes an injected renderer component so that a host bundles only the
+ * engine it actually selects.
+ */
+export type MapRendererId = "openlayers" | "maplibre";
+
 export interface MapViewSpec {
   readonly basemap: BasemapId;
   readonly zoom?: number;

@@ -1,10 +1,15 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { DashboardSpec, DataSourceClientLike } from "@theodolite/core";
+import type {
+  DashboardSpec,
+  DataSourceClientLike,
+  MapRendererId,
+} from "@theodolite/core";
 import { DataSourceClient } from "@theodolite/core";
 import { dashboardFromUnknown } from "@theodolite/query";
 import { AgentPage, QueryWorkbench } from "@theodolite/react";
+import { MapLibreChoroplethMap } from "@theodolite/react/maplibre";
 import { demoAgentPageSpec } from "./demoAgentPage";
 import "react-querybuilder/dist/query-builder.css";
 import "./style.css";
@@ -50,6 +55,7 @@ function writeHash(spec: DashboardSpec): void {
 
 function Playground({ client }: { readonly client: DataSourceClientLike }) {
   const [view, setView] = useState<"workbench" | "agent">("workbench");
+  const [renderer, setRenderer] = useState<MapRendererId>("openlayers");
   // Stable reference: AgentPage's dataset-fetch effect keys on the datasets
   // array identity, so a spec rebuilt every render would refetch in a loop.
   const agentSpec = useMemo(() => demoAgentPageSpec(), []);
@@ -78,6 +84,31 @@ function Playground({ client }: { readonly client: DataSourceClientLike }) {
           Agent page
         </button>
       </nav>
+      {view === "agent" ? (
+        <fieldset className="playground-renderer">
+          <legend>Map renderer</legend>
+          <label>
+            <input
+              type="radio"
+              name="renderer"
+              value="openlayers"
+              checked={renderer === "openlayers"}
+              onChange={() => setRenderer("openlayers")}
+            />
+            OpenLayers (default, equal-area)
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="renderer"
+              value="maplibre"
+              checked={renderer === "maplibre"}
+              onChange={() => setRenderer("maplibre")}
+            />
+            MapLibre-GL (Web-Mercator)
+          </label>
+        </fieldset>
+      ) : null}
       {view === "workbench" ? (
         <QueryWorkbench
           client={client}
@@ -85,7 +116,13 @@ function Playground({ client }: { readonly client: DataSourceClientLike }) {
           onSpecChange={writeHash}
         />
       ) : (
-        <AgentPage client={client} spec={agentSpec} />
+        <AgentPage
+          client={client}
+          spec={agentSpec}
+          {...(renderer === "maplibre"
+            ? { renderer: MapLibreChoroplethMap }
+            : {})}
+        />
       )}
     </main>
   );
