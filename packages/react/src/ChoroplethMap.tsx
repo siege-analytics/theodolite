@@ -114,6 +114,25 @@ function tileLayerFor(basemap: MapViewSpec["basemap"]): TileLayer | undefined {
   });
 }
 
+/**
+ * The engine-agnostic props every choropleth-map renderer accepts. The
+ * OpenLayers {@link ChoroplethMap} (the default) and the opt-in
+ * {@link MapLibreChoroplethMap} both implement this exact shape, so a host can
+ * swap map engines by passing a different renderer to `AgentPage`'s
+ * `mapComponent` prop without any other change. Keep it free of
+ * engine-specific types -- that is what makes the renderer pluggable.
+ */
+export interface ChoroplethMapProps {
+  readonly features: FeatureCollection;
+  readonly response: QueryResponse;
+  readonly projectionCode: string;
+  readonly selectedGeoid?: string | undefined;
+  readonly mapView?: MapViewSpec;
+  readonly overlayResponse?: QueryResponse;
+  readonly overlayTitle?: string;
+  readonly onSelect?: (geoid: string | undefined) => void;
+}
+
 export const ChoroplethMap = memo(function ChoroplethMap({
   features,
   response,
@@ -123,16 +142,7 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   overlayResponse,
   overlayTitle,
   onSelect,
-}: {
-  readonly features: FeatureCollection;
-  readonly response: QueryResponse;
-  readonly projectionCode: string;
-  readonly selectedGeoid?: string | undefined;
-  readonly mapView?: MapViewSpec;
-  readonly overlayResponse?: QueryResponse;
-  readonly overlayTitle?: string;
-  readonly onSelect?: (geoid: string | undefined) => void;
-}) {
+}: ChoroplethMapProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<OlMap | null>(null);
   const vectorRef = useRef<VectorLayer<VectorSource> | null>(null);

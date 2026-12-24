@@ -7,6 +7,10 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./maplibre": {
+      "types": "./src/maplibre.ts",
+      "import": "./src/maplibre.ts"
     }
   },
   "files": [
@@ -21,9 +25,10 @@
     "@theodolite/core": "workspace:*",
     "@theodolite/geo": "workspace:*",
     "@theodolite/query": "workspace:*",
-    "echarts": "^5.6.0",
     "d3-scale": "^4.0.2",
     "d3-scale-chromatic": "^3.1.0",
+    "echarts": "^5.6.0",
+    "maplibre-gl": "^6.23.1",
     "ol": "^10.4.0",
     "proj4": "^2.15.0",
     "react": "^18.3.1",

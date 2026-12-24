@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ComponentType } from "react";
 import type {
   AgentFacetSpec,
   AgentPageSpec,
@@ -20,6 +21,7 @@ import {
   withRestrictedFieldsOmitted,
 } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
+import type { ChoroplethMapProps } from "./ChoroplethMap";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
 import { settleKeyed, withoutKey } from "./settled";
@@ -58,13 +60,22 @@ const SEE_ALL_CAP = 500;
  * history; a requery path that skipped those gates would silently reopen
  * that exact class of bug for an un-entitled viewer clicking "See all". Real
  * per-entity facet data binding is out of scope here.
+ *
+ * The map engine is pluggable via `mapComponent`: it defaults to the
+ * OpenLayers {@link ChoroplethMap} and a host can pass any renderer
+ * implementing {@link ChoroplethMapProps} (e.g. the opt-in
+ * `MapLibreChoroplethMap` from `@theodolite/react/maplibre`) to swap engines
+ * without any other change. Governance, cross-filter, and the facet panels are
+ * unaffected by the choice -- only the map renderer differs.
  */
 export function AgentPage({
   client,
   spec,
+  mapComponent: MapComponent = ChoroplethMap,
 }: {
   readonly client: DataSourceClientLike;
   readonly spec: AgentPageSpec;
+  readonly mapComponent?: ComponentType<ChoroplethMapProps>;
 }) {
   const [selectedGeoid, setSelectedGeoid] = useState<string | undefined>();
   const [responses, setResponses] = useState<
@@ -489,7 +500,7 @@ export function AgentPage({
         {registryReady && !mapLevelAdvertised ? (
           <p>No map is available for this view.</p>
         ) : mapResponse && features ? (
-          <ChoroplethMap
+          <MapComponent
             features={features}
             response={mapResponse}
             projectionCode={projectionCode}
