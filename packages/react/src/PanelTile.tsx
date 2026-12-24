@@ -23,6 +23,7 @@ export function PanelTile({
   response,
   responseError,
   overlayResponse,
+  overlayError,
   overlayTitle,
   features,
   temporalResponse,
@@ -48,6 +49,11 @@ export function PanelTile({
    */
   readonly responseError?: string | undefined;
   readonly overlayResponse: QueryResponse | undefined;
+  /**
+   * Set when a map panel's overlay dataset query was rejected. The map keeps
+   * rendering its own dataset and shows a notice naming the overlay.
+   */
+  readonly overlayError?: string | undefined;
   readonly overlayTitle: string | undefined;
   readonly features: FeatureCollection | undefined;
   /**
@@ -80,6 +86,10 @@ export function PanelTile({
   const datasetTitle =
     datasets.find((dataset) => dataset.id === panel.datasetId)?.title ??
     panel.datasetId;
+  const showOverlayError =
+    panel.kind === "map" &&
+    overlayResponse === undefined &&
+    overlayError !== undefined;
   return (
     <article
       className="tile"
@@ -242,6 +252,11 @@ export function PanelTile({
       {showResponseError ? (
         <p role="alert" className="tile-error">
           Could not load {datasetTitle}.
+        </p>
+      ) : null}
+      {showOverlayError ? (
+        <p role="status" className="tile-notice">
+          Could not load overlay {overlayTitle ?? panel.overlayDatasetId}.
         </p>
       ) : null}
       {panel.kind === "map" && response && features ? (

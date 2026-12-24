@@ -218,6 +218,30 @@ describe("AgentPage batch with one rejected response (#13)", () => {
     ).toBe(true);
   });
 
+  it("shows a rejected facet's error while a sibling request is still pending", async () => {
+    // "receipts" never settles; "broken_receipts" is rejected. The rejection
+    // must surface without waiting for the hung sibling.
+    const mock = makeMockClient({
+      entitlement: "staff",
+      queryResponse: (query) => {
+        if (query.select[0]?.as === "broken_receipts") {
+          throw new Error("DataSourceClient.query(): rejected for test");
+        }
+        return new Promise<never>(() => {});
+      },
+    });
+
+    await act(async () => {
+      render(<AgentPage client={mock.client} spec={spec} />);
+    });
+    await flushMicrotasks();
+
+    expect(
+      await screen.findByText("Could not load Broken facet."),
+    ).not.toBeNull();
+    expect(screen.getByText("Loading Top donors...")).not.toBeNull();
+  });
+
   it("shows a map error when the map's own dataset is rejected, without dropping facet data", async () => {
     const mock = makeValidatingClient({
       query: {

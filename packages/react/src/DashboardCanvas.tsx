@@ -87,6 +87,11 @@ export function DashboardCanvas({
                   ? responses[overlayId]
                   : undefined
               }
+              overlayError={
+                overlayId && overlayId !== panel.datasetId
+                  ? responseErrors?.[overlayId]
+                  : undefined
+              }
               overlayTitle={
                 datasets.find((dataset) => dataset.id === overlayId)?.title
               }

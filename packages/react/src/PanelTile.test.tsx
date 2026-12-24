@@ -51,4 +51,40 @@ describe("PanelTile rejected dataset (#13)", () => {
     renderTile(undefined);
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("names a rejected overlay on a map panel", () => {
+    const noop = () => {};
+    render(
+      <PanelTile
+        panel={{
+          id: "map",
+          title: "Choropleth",
+          kind: "map",
+          datasetId: "primary",
+          overlayDatasetId: "acs",
+        }}
+        datasets={[
+          { id: "primary", title: "Workbench query" },
+          { id: "acs", title: "ACS only" },
+        ]}
+        response={undefined}
+        overlayResponse={undefined}
+        overlayError="DataSourceClient.query(): rejected"
+        overlayTitle="ACS only"
+        features={undefined}
+        projectionCode="EPSG:5070"
+        selectedGeoid={undefined}
+        onSelect={noop}
+        onPatch={noop}
+        onClearOverlay={noop}
+        onRemove={noop}
+        canRemove={false}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toBe(
+      "Could not load overlay ACS only.",
+    );
+    // The primary dataset itself was not rejected.
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
