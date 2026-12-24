@@ -5,6 +5,7 @@ import type {
   MapViewSpec,
   QueryResponse,
 } from "@theodolite/core";
+import { isFirstPartyBasemap } from "@theodolite/core";
 import {
   classIndexOf,
   ensureEqualArea,
@@ -122,18 +123,35 @@ function paintStyle(
 }
 
 function tileLayerFor(basemap: MapViewSpec["basemap"]): TileLayer | undefined {
-  const tileUrl = xyzUrlForBasemap(basemap);
-  if (basemap === "none" || tileUrl === undefined) {
+  if (basemap === "none") {
     return undefined;
   }
+  const tileUrl = xyzUrlForBasemap(basemap);
+  if (tileUrl === undefined) {
+    return undefined;
+  }
+  if (basemap === "osm") {
+    return new TileLayer({ source: new OSM() });
+  }
+  // A first-party same-origin raster tileset: same XYZ layer as osm-hot, but
+  // the host's own endpoint and attribution (the host bakes brand styling
+  // into the tiles it serves). No external tile host is contacted.
+  if (isFirstPartyBasemap(basemap)) {
+    return new TileLayer({
+      source: new XYZ({
+        url: tileUrl,
+        ...(basemap.attribution !== undefined
+          ? { attributions: basemap.attribution }
+          : {}),
+      }),
+    });
+  }
+  // osm-hot (external).
   return new TileLayer({
-    source:
-      basemap === "osm"
-        ? new OSM()
-        : new XYZ({
-            url: tileUrl,
-            attributions: "© OpenStreetMap contributors",
-          }),
+    source: new XYZ({
+      url: tileUrl,
+      attributions: "© OpenStreetMap contributors",
+    }),
   });
 }
 

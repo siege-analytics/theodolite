@@ -68,6 +68,33 @@ describe("agentPageFromUnknown", () => {
     expect(agentPageFromUnknown(input)).toBeUndefined();
   });
 
+  it("accepts a first-party same-origin basemap on the map", () => {
+    const input = baseSpec();
+    input["map"] = {
+      datasetId: "map",
+      basemap: { kind: "raster-xyz", url: "/basemap/{z}/{x}/{y}.png" },
+    };
+    const spec = agentPageFromUnknown(input) as AgentPageSpec;
+    expect(spec.map.basemap).toEqual({
+      kind: "raster-xyz",
+      url: "/basemap/{z}/{x}/{y}.png",
+    });
+  });
+
+  it("strips an external-URL basemap (keeps the map, drops the bad basemap)", () => {
+    const input = baseSpec();
+    input["map"] = {
+      datasetId: "map",
+      basemap: {
+        kind: "raster-xyz",
+        url: "https://tile.external/{z}/{x}/{y}.png",
+      },
+    };
+    const spec = agentPageFromUnknown(input) as AgentPageSpec;
+    expect(spec.map.datasetId).toBe("map");
+    expect(spec.map.basemap).toBeUndefined();
+  });
+
   it("returns undefined when no facet survives referential-integrity checks", () => {
     const input = baseSpec();
     input["facets"] = [
