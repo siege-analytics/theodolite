@@ -1,0 +1,354 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Siege Analytics brand layer for sphinx_rtd_theme.
+ * Tokens and type follow siege-analytics/siege-theme BRAND_GUIDE.md v0.1:
+ * warm paper neutrals, one green, ink type, a single rust accent, and
+ * square corners everywhere.
+ */
+:root {
+  --paper: #f3efe6;
+  --card: #faf7f0;
+  --ink: #16150f;
+  --ink-soft: #26251d;
+  --ink-muted: #3a382e;
+  --mono: #6b675c;
+  --mono-dim: #8a8474;
+  --green-deep: #3c5a3a;
+  --green-phosphor: #97c148;
+  --green-pale: #dee5b8;
+  --green-chipbg: #eef3e6;
+  --rust: #b9762f;
+  --line: #ddd7c9;
+  --line-2: #d8d2c4;
+  --warm-mid: #ede7d8;
+  --footer: #0f0e0a;
+  --link: #2f6b7a;
+  --selection: #cfe0c9;
+  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-prose: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo,
+    monospace;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+/* ---- Page surfaces ---------------------------------------------------- */
+body,
+.wy-body-for-nav {
+  background: var(--paper);
+  color: var(--ink-soft);
+}
+
+.wy-nav-content-wrap {
+  background: var(--paper);
+}
+
+.wy-nav-content {
+  background: var(--paper);
+  max-width: 920px;
+}
+
+.rst-content,
+.rst-content p,
+.rst-content li,
+.rst-content dd {
+  font-family: var(--font-prose);
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+  font-family: var(--font-prose);
+  font-size: 16px;
+}
+
+/* ---- Headings --------------------------------------------------------- */
+.rst-content h1,
+.rst-content h2,
+.rst-content h3,
+.rst-content h4,
+.rst-content h5,
+.rst-content h6 {
+  font-family: var(--font-display);
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.rst-content h1 {
+  font-weight: 900;
+}
+
+.rst-content h2 {
+  font-weight: 800;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+
+.rst-content h3,
+.rst-content h4 {
+  font-weight: 700;
+}
+
+/* ---- Links ------------------------------------------------------------ */
+a,
+a:visited,
+.rst-content a,
+.rst-content a:visited {
+  color: var(--link);
+}
+
+a:hover,
+.rst-content a:hover {
+  color: var(--ink);
+}
+
+/* ---- Sidebar (ink section, pale green headings) ---------------------- */
+.wy-nav-side,
+.wy-side-scroll {
+  background: var(--ink);
+}
+
+.wy-side-nav-search,
+.wy-nav-top {
+  background: var(--ink);
+  border-bottom: 1px solid #2a2920;
+}
+
+.wy-side-nav-search > a,
+.wy-nav-top a {
+  color: var(--green-pale);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+
+.wy-side-nav-search > a img.logo {
+  max-width: 96px;
+  background: transparent;
+  padding: 0;
+}
+
+.wy-side-nav-search input[type="text"] {
+  border-radius: 0;
+  border: 1px solid var(--green-deep);
+  background: #1e1d16;
+  color: var(--green-pale);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.wy-side-nav-search input[type="text"]::placeholder {
+  color: var(--mono-dim);
+}
+
+.wy-menu-vertical header,
+.wy-menu-vertical p.caption {
+  color: var(--green-phosphor);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 12px;
+}
+
+.wy-menu-vertical a {
+  color: #cfcabb;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.wy-menu-vertical a:hover {
+  background: #26251d;
+  color: var(--green-pale);
+}
+
+.wy-menu-vertical li.current {
+  background: var(--card);
+}
+
+.wy-menu-vertical li.current > a,
+.wy-menu-vertical li.current a {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.wy-menu-vertical li.current a:hover {
+  background: var(--warm-mid);
+}
+
+.wy-menu-vertical li.toctree-l1.current > a {
+  border-left: 4px solid var(--green-deep);
+  background: var(--card);
+}
+
+.wy-menu-vertical li.current > a button.toctree-expand,
+.wy-menu-vertical li.on a button.toctree-expand {
+  color: var(--ink-muted);
+}
+
+/* ---- Breadcrumbs, footer --------------------------------------------- */
+.wy-breadcrumbs,
+.wy-breadcrumbs li,
+.wy-breadcrumbs a {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--mono);
+}
+
+.rst-content footer,
+footer {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--mono);
+}
+
+.rst-footer-buttons .btn,
+.btn {
+  border-radius: 0;
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.btn-neutral,
+.btn-neutral:visited {
+  background: var(--card) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line-2);
+}
+
+/* ---- Code ------------------------------------------------------------- */
+.rst-content code,
+.rst-content tt,
+code.literal,
+.rst-content pre,
+.rst-content div[class^="highlight"] pre {
+  font-family: var(--font-mono);
+}
+
+.rst-content code.literal,
+.rst-content tt.literal {
+  background: var(--green-chipbg);
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+  color: var(--ink);
+  font-size: 85%;
+}
+
+.rst-content div[class^="highlight"],
+.rst-content pre.literal-block {
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: 0;
+}
+
+.highlight {
+  background: var(--card);
+}
+
+/* ---- Tables ----------------------------------------------------------- */
+.rst-content table.docutils,
+.wy-table-bordered-all {
+  border: 1px solid var(--line-2);
+}
+
+.rst-content table.docutils thead th {
+  background: var(--warm-mid);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.rst-content table.docutils:not(.field-list) tr:nth-child(2n-1) td,
+.wy-table-odd td,
+.wy-table-striped tr:nth-child(2n-1) td {
+  background: var(--card);
+}
+
+.rst-content table.docutils td,
+.rst-content table.docutils th {
+  border-color: var(--line-2);
+}
+
+/* ---- Admonitions ------------------------------------------------------ */
+.rst-content .admonition,
+.rst-content .note,
+.rst-content .tip,
+.rst-content .warning,
+.rst-content .important {
+  background: var(--card);
+  border-left: 4px solid var(--green-deep);
+  border-radius: 0;
+}
+
+.rst-content .admonition-title,
+.rst-content .note .admonition-title,
+.rst-content .tip .admonition-title,
+.rst-content .important .admonition-title {
+  background: var(--green-deep);
+  color: var(--paper);
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 13px;
+}
+
+.rst-content .warning,
+.rst-content .caution,
+.rst-content .attention {
+  border-left-color: var(--rust);
+}
+
+.rst-content .warning .admonition-title,
+.rst-content .caution .admonition-title,
+.rst-content .attention .admonition-title {
+  background: var(--rust);
+  color: var(--ink);
+}
+
+/* ---- Landing hero ----------------------------------------------------- */
+.theodolite-hero {
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  padding: 32px 32px 24px;
+  margin-bottom: 32px;
+  position: relative;
+}
+
+.theodolite-hero img {
+  max-width: 100%;
+  height: auto;
+}
+
+.theodolite-hero .eyebrow,
+.eyebrow {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.siege-footer {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.siege-footer img {
+  height: 16px;
+  width: 16px;
+  vertical-align: -3px;
+  margin-right: 6px;
+}
