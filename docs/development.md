@@ -86,9 +86,25 @@ content before trusting a suspiciously-fast result.
 
 - `develop` is the default branch; feature work merges here.
 - `main` is the release line; promote with a PR whose head is `develop`.
-- This is a private repo without GitHub Pro, so native GitHub branch
-  protection isn't available -- CI itself rejects PRs into `main` that
-  aren't from `develop` (or `release/*` / `hotfix/*`).
+- Both branches are protected by repository rulesets: changes land through
+  a pull request with the required checks above passing, and force-pushes
+  and deletion are blocked. The `main-from-develop` workflow additionally
+  rejects PRs into `main` that aren't from `develop` (or `release/*` /
+  `hotfix/*`).
+
+## Documentation site
+
+The docs site (Sphinx with the Read the Docs theme, Siege Analytics
+styling, and a TypeDoc-generated API reference) lives in `docs/source/` and
+is published to <https://siege-analytics.github.io/theodolite/> by the
+`docs` workflow on every push to `develop`. Pull requests build it with
+warnings treated as errors. To build it locally:
+
+```bash
+pnpm install --frozen-lockfile
+pip install -r docs/requirements.txt
+make -C docs html        # output in docs/build/html
+```
 
 ## Building the embed bundle standalone
 
