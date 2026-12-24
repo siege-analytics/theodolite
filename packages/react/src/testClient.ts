@@ -18,14 +18,17 @@ import type {
 export interface Deferred<T> {
   readonly promise: Promise<T>;
   resolve(value: T): void;
+  reject(reason: unknown): void;
 }
 
 export function deferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 export function makeCapabilities(
@@ -112,17 +115,23 @@ export function makeMockClient(options: {
    * When provided, query() resolves with this function's result instead of
    * hanging forever (the default -- see the doc comment above). Needed by
    * any test asserting on RENDERED response content (e.g. a requery result),
-   * not just on whether/which query was issued.
+   * not just on whether/which query was issued. May return a promise (e.g.
+   * a real `DataSourceClient.query()` over a stubbed fetch, so the client's
+   * own response validation runs); a synchronous throw becomes a rejected
+   * query, as it would from a real client.
    */
-  readonly queryResponse?: (spec: QuerySpec) => QueryResponse;
+  readonly queryResponse?: (
+    spec: QuerySpec,
+  ) => QueryResponse | Promise<QueryResponse>;
   /**
    * When provided, temporalWindow() resolves with this function's result
    * instead of hanging forever (the default). Needed by any test asserting
-   * on a timeline panel's RENDERED content.
+   * on a timeline panel's RENDERED content. Same promise/throw handling as
+   * `queryResponse`.
    */
   readonly temporalWindowResponse?: (
     ref: TemporalWindowRef,
-  ) => TemporalWindowResponse;
+  ) => TemporalWindowResponse | Promise<TemporalWindowResponse>;
 }): MockClient {
   const registry = options.registry ?? makeRegistry();
   const capabilities = makeCapabilities(options.entitlement);
@@ -144,8 +153,13 @@ export function makeMockClient(options: {
     },
     query(spec: QuerySpec): Promise<QueryResponse> {
       queryCalls.push(spec);
-      if (options.queryResponse) {
-        return Promise.resolve(options.queryResponse(spec));
+      const queryResponse = options.queryResponse;
+      if (queryResponse) {
+        // The executor runs synchronously, so a plain value resolves with the
+        // same timing as Promise.resolve(); a throw becomes a rejection.
+        return new Promise<QueryResponse>((resolve) =>
+          resolve(queryResponse(spec)),
+        );
       }
       return new Promise<QueryResponse>(() => {});
     },
@@ -159,8 +173,11 @@ export function makeMockClient(options: {
     },
     temporalWindow(ref: TemporalWindowRef): Promise<TemporalWindowResponse> {
       temporalWindowCalls.push(ref);
-      if (options.temporalWindowResponse) {
-        return Promise.resolve(options.temporalWindowResponse(ref));
+      const temporalWindowResponse = options.temporalWindowResponse;
+      if (temporalWindowResponse) {
+        return new Promise<TemporalWindowResponse>((resolve) =>
+          resolve(temporalWindowResponse(ref)),
+        );
       }
       return new Promise<TemporalWindowResponse>(() => {});
     },
