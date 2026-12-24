@@ -10,6 +10,15 @@
 </p>
 
 <p align="center">
+  <a href="https://siege-analytics.github.io/theodolite/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/source/_static/brand/theodolite-social-dark.png">
+      <img src="docs/source/_static/brand/theodolite-social-light.png" alt="Theodolite: an embeddable geo-analytical dashboard and query builder" width="640">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
   <strong>An embeddable geo-analytical dashboard &amp; query builder with a first-class OSGeo map stack.</strong>
 </p>
 
