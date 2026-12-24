@@ -28,9 +28,21 @@ registers the element.
 To open a saved dashboard, set `dashboard-spec` to its JSON, for example
 the spec [below](#a-dashboard-spec).
 
-The element mounts when it's connected to the document and unmounts when
-it's removed. If another script already claimed the `theodolite-dashboard`
-tag, registration fails with a console error and the rest of the bundle
+The element reads its attributes once, when it's connected to the
+document, and unmounts when it's removed. Changing `dashboard-spec` (or
+any other attribute) on an element that's already connected has no effect.
+Set the attributes before inserting the element, or remove it and insert
+a fresh one:
+
+```ts
+const dashboard = document.createElement("theodolite-dashboard");
+dashboard.setAttribute("data-source-url", "https://data-source.example/api");
+dashboard.setAttribute("dashboard-spec", JSON.stringify(spec));
+document.getElementById("host")!.append(dashboard); // mounts here
+```
+
+If another script already claimed the `theodolite-dashboard` tag,
+registration fails with a console error and the rest of the bundle
 (including `mount()`) keeps working.
 
 ## `mount()`
@@ -63,9 +75,16 @@ inject one, in order of precedence:
 1. `mount(el, { client })` uses a ready client as-is.
 2. `mount(el, { dataSourceUrl, createClient })` sets a per-call factory.
 3. `setDataSourceClientFactory(factory)` sets the module-level default.
-   It's the only option for the custom element, which only has a
-   `data-source-url` attribute. Pass `undefined` to restore the plain
+   This is how the custom element, which only has a `data-source-url`
+   attribute, gets an adapter. Pass `undefined` to restore the plain
    contract client.
+
+Each element and each `mount()` call resolves its client once, when it
+mounts, so the factory must be set **before** the element connects.
+Importing the bundle registers `<theodolite-dashboard>`, and that
+immediately mounts any element already in the page's markup, using the
+plain client. Don't put the element in the markup when you need an
+adapter. Set the factory first, then create the element in script:
 
 ```ts
 import { setDataSourceClientFactory } from "@theodolite/embed";
@@ -73,6 +92,11 @@ import { setDataSourceClientFactory } from "@theodolite/embed";
 setDataSourceClientFactory((dataSourceUrl, authToken) =>
   createMyAdapter(dataSourceUrl, authToken),
 );
+
+// Create and connect the element only after the factory is set.
+const dashboard = document.createElement("theodolite-dashboard");
+dashboard.setAttribute("data-source-url", "https://data-source.example/api");
+document.getElementById("host")!.append(dashboard);
 ```
 
 ## React components
@@ -150,6 +174,30 @@ GEOID; the workbench derives the dashboard's dataset relations from it.
 Panel `kind` is one of `table`, `map`, `chart` (bar), `line`, `rose`,
 `scatter`, `sankey`, `topN` or `timeline`. The full shapes are in the
 [`@theodolite/core` API reference](reference.md).
+
+When `QueryWorkbench` opens a spec (through `initialSpec`, the
+`dashboard-spec` attribute or "load spec"), it restores:
+
+- the panels and their layout;
+- the geography level, vintage and limit (from the first dataset);
+- each dataset's `where` filters;
+- the dashboard filters.
+
+It does **not** keep each dataset's `select` list. The workbench rebuilds
+the selects, and their aliases, from the backend's registry. Against the
+mock backend, the example's single `total` select comes back as the
+registry's fields under registry-derived aliases.
+
+In a `DashboardSpec`, `sankey` and `timeline` panels don't draw from their
+dataset yet:
+
+- A sankey panel always renders with empty nodes and links.
+- A dashboard timeline panel receives no temporal data, so it renders no
+  chart.
+
+Timelines work as [Agent page](#react-components) facets (`AgentFacetSpec`
+with `kind: "timeline"` and a `temporalRef`), which use the contract's
+temporal-window path instead.
 
 ## Playground
 

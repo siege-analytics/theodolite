@@ -15,12 +15,15 @@ URL and exported.
   `QuerySpec`: selects, a `where` group, geography (level, vintage, extent),
   grain, order and limit. It is never raw SQL.
 - **Composable panels** over named datasets: choropleth map, bar, line,
-  rose, scatter, sankey, table, top-N list and timeline.
+  rose, scatter, table and top-N list. Sankey and timeline panel kinds
+  exist, but a dashboard sankey panel renders empty and a dashboard
+  timeline panel renders no chart. Timelines work as Agent page facets
+  (see [Usage](usage.md#a-dashboard-spec)).
 - **Dashboard filters**, a 12-column layout, and **CSV and GeoJSON export**.
   Fields that the backend's capabilities mark as not exportable are left
   out of both exports.
 - A curated, read-only **Agent page** (`AgentPageSpec`): one subject entity,
-  a map stage and named facet panels, for visitor-facing pages.
+  a map stage and named top-N or timeline facets, for visitor-facing pages.
 - **Embeddable** through `mount()` or the `<theodolite-dashboard>` custom
   element, both from `@theodolite/embed`.
 
