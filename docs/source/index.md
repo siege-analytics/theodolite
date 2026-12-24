@@ -35,10 +35,6 @@ bespoke pages for it.
 - **OSGeo-first.** OpenLayers and proj4 for equal-area cartography; ECharts
   for statistical charts.
 
-## Used by
-
-- [Storeminder](https://storeminder.ai) uses Theodolite.
-
 ```{toctree}
 :maxdepth: 2
 :caption: Getting started

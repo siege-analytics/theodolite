@@ -99,10 +99,6 @@ In this repository:
 
 The packages are pre-1.0 and not yet published to npm.
 
-## Used by
-
-- [Storeminder](https://storeminder.ai) uses Theodolite.
-
 ## Contributing
 
 `develop` is the default branch and feature pull requests target it.
