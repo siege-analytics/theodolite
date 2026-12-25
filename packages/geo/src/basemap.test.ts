@@ -9,7 +9,13 @@ describe("xyzUrlForBasemap", () => {
     expect(xyzUrlForBasemap("none")).toBeUndefined();
   });
 
-  it("accepts only known ids", () => {
+  it("resolves a first-party basemap to its own same-origin url", () => {
+    expect(
+      xyzUrlForBasemap({ kind: "raster-xyz", url: "/basemap/{z}/{x}/{y}.png" }),
+    ).toBe("/basemap/{z}/{x}/{y}.png");
+  });
+
+  it("accepts only known string ids (first-party object is not UI-selectable)", () => {
     expect(isBasemapId("osm")).toBe(true);
     expect(isBasemapId("stamen")).toBe(false);
   });

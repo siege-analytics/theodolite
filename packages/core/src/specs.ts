@@ -54,9 +54,103 @@ export type PanelKind =
   | "scatter"
   | "sankey"
   | "topN"
-  | "timeline";
+  | "timeline"
+  | "layers";
 
-export type BasemapId = "osm" | "osm-hot" | "none";
+/** The geometry a vector-overlay layer draws as. */
+export type LayerKind = "point" | "line" | "polygon";
+
+/**
+ * Presentational style for one vector-overlay layer. Every field is optional;
+ * the renderer fills neutral per-{@link LayerKind} defaults (see
+ * `resolveLayerStyle` in `@theodolite/geo`). Colours are any CSS colour string
+ * (hex / `rgb()` / `rgba()`).
+ */
+export interface LayerStyle {
+  /** Fill colour (polygons, and the point marker's disc). */
+  readonly fill?: string;
+  /** Stroke/outline colour (lines, polygon outlines, point marker rings). */
+  readonly stroke?: string;
+  /** Stroke width in px. */
+  readonly strokeWidth?: number;
+  /** Draw the stroke dashed (e.g. a trade-area/catchment outline). */
+  readonly dashed?: boolean;
+  /** Marker radius in px for `kind: "point"`. */
+  readonly pointRadius?: number;
+}
+
+/**
+ * One styled vector layer in a {@link MultiLayerMapSpec}. Its `geojson` is
+ * supplied INLINE by the host (e.g. the storeminder portal's `store_geo`
+ * payload) and is deliberately DECOUPLED from {@link QuerySpec}: store geometry
+ * (a pin, a catchment polygon, a building footprint) is not an aggregated
+ * geoid->value metric, so it does not flow through the `/theodolite/v0`
+ * query/registry contract. The spec layer treats `geojson` as opaque; the
+ * renderer reads it with OpenLayers' GeoJSON format (a GeoJSON
+ * `FeatureCollection`, `Feature`, or bare geometry object).
+ */
+export interface LayerSpec {
+  readonly id: string;
+  /** Human label shown in the layer toggle + categorical legend. */
+  readonly label: string;
+  readonly kind: LayerKind;
+  /** Inline GeoJSON (FeatureCollection | Feature | Geometry), host-fed. */
+  readonly geojson: unknown;
+  readonly style?: LayerStyle;
+  /** Initial visibility; defaults to `true`. */
+  readonly visible?: boolean;
+  /** Override the legend swatch colour; else derived from `style`. */
+  readonly legendSwatch?: string;
+  /**
+   * Honest legend note shown when the layer has no renderable features (e.g.
+   * "no trade area derived yet"), instead of silently omitting the layer.
+   */
+  readonly emptyNote?: string;
+  /** Per-layer map attribution (e.g. ODbL for an OSM building footprint). */
+  readonly attribution?: string;
+}
+
+/**
+ * A multi-layer vector overlay (the `"layers"` panel kind): N host-fed styled
+ * GeoJSON layers drawn over a basemap, with a per-layer toggle and a
+ * CATEGORICAL legend (one swatch per layer, plus honest empty notes). Distinct
+ * from the choropleth `"map"` panel, which colours a single geoid-joined
+ * dataset by value.
+ */
+export interface MultiLayerMapSpec {
+  readonly layers: readonly LayerSpec[];
+  readonly basemap?: BasemapId;
+  /** Projection code; defaults to the renderer's equal-area default. */
+  readonly projectionCode?: string;
+}
+
+/**
+ * A same-origin ("first-party") basemap the embedding host serves itself,
+ * instead of one of the built-in external OSM tilesets. This exists for a host
+ * whose policy forbids calling any external tile server/CDN (privacy /
+ * self-hosted posture): it supplies its own tile endpoint.
+ *
+ * The `url` MUST be same-origin -- a root-relative template such as
+ * `"/basemap/{z}/{x}/{y}.png"`. An absolute or protocol-relative URL
+ * (`https://...`, `//...`) is rejected by `basemapFromUnknown` and by the
+ * renderer, so this option cannot become a back-door to the very external
+ * hosts it exists to avoid. Brand styling is the host's concern: it serves a
+ * brand-styled raster tileset at that same-origin endpoint.
+ */
+export interface FirstPartyBasemap {
+  readonly kind: "raster-xyz";
+  /** Same-origin XYZ tile template, e.g. `"/basemap/{z}/{x}/{y}.png"`. */
+  readonly url: string;
+  readonly attribution?: string;
+}
+
+/**
+ * The built-in external tilesets (`osm`/`osm-hot`), no basemap (`none`), or a
+ * host-supplied same-origin {@link FirstPartyBasemap}. The string members are
+ * the only ones offered by the workbench UI (`isBasemapId`); the first-party
+ * object is config-/capabilities-injected (see `basemapFromUnknown`).
+ */
+export type BasemapId = "osm" | "osm-hot" | "none" | FirstPartyBasemap;
 
 export interface MapViewSpec {
   readonly basemap: BasemapId;
@@ -91,6 +185,12 @@ export interface PanelSpec {
     readonly xKey?: string | undefined;
     readonly yKey?: string | undefined;
   };
+  /**
+   * The vector-overlay layers for a `kind: "layers"` panel. A plain optional
+   * field gated by `kind` at the renderer level -- the same convention
+   * `mapView`/`scatter` already follow -- not a discriminated union.
+   */
+  readonly layers?: MultiLayerMapSpec;
 }
 
 export interface DatasetRelation {

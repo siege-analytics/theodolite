@@ -1,4 +1,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+export {
+  basemapFromUnknown,
+  isFirstPartyBasemap,
+  isSameOriginTileUrl,
+} from "./basemap";
 export { DataSourceClient, type DataSourceClientLike } from "./client";
 export {
   defaultPaths,
@@ -36,7 +41,12 @@ export type {
   DashboardSpec,
   DatasetRelation,
   DatasetSpec,
+  FirstPartyBasemap,
+  LayerKind,
+  LayerSpec,
+  LayerStyle,
   MapViewSpec,
+  MultiLayerMapSpec,
   PanelKind,
   PanelLayout,
   PanelSpec,

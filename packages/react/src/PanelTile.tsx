@@ -16,6 +16,7 @@ import { ResultScatterChart } from "./ResultScatterChart";
 import { ResultTable } from "./ResultTable";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
+import { VectorOverlayMap } from "./VectorOverlayMap";
 
 export function PanelTile({
   panel,
@@ -133,7 +134,14 @@ export function PanelTile({
               ))}
             </select>
             <select
-              value={panel.mapView?.basemap ?? "osm"}
+              value={
+                // This workbench control offers only the built-in string
+                // basemaps; a config-injected first-party (object) basemap has
+                // no option here, so the control falls back to showing "osm".
+                typeof panel.mapView?.basemap === "string"
+                  ? panel.mapView.basemap
+                  : "osm"
+              }
               onChange={(event) => {
                 const value = event.target.value;
                 if (isBasemapId(value)) {
@@ -273,6 +281,19 @@ export function PanelTile({
               }
             : {})}
           onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "layers" && panel.layers ? (
+        <VectorOverlayMap
+          layers={panel.layers.layers}
+          {...(panel.layers.basemap !== undefined
+            ? { basemap: panel.layers.basemap }
+            : panel.mapView?.basemap !== undefined
+              ? { basemap: panel.mapView.basemap }
+              : {})}
+          {...(panel.layers.projectionCode !== undefined
+            ? { projectionCode: panel.layers.projectionCode }
+            : { projectionCode })}
         />
       ) : null}
       {panel.kind === "chart" && response ? (

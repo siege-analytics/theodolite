@@ -6,30 +6,30 @@ import type {
   QueryResponse,
 } from "@theodolite/core";
 import {
+  classIndexOf,
   ensureEqualArea,
   extentOf,
   firstMeasureKey,
+  formatClassInterval,
   hoverLabel,
-  legendStops,
+  legendClasses,
+  quantileBreaks,
   resolveMeasureKey,
   valuesByGeoid,
-  xyzUrlForBasemap,
 } from "@theodolite/geo";
-import { scaleSequential } from "d3-scale";
 import { interpolateBlues } from "d3-scale-chromatic";
 import GeoJSON from "ol/format/GeoJSON";
-import TileLayer from "ol/layer/Tile";
+import type TileLayer from "ol/layer/Tile";
 import VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
 import Overlay from "ol/Overlay";
 import { get as getProjection } from "ol/proj";
-import OSM from "ol/source/OSM";
-import XYZ from "ol/source/XYZ";
 import VectorSource from "ol/source/Vector";
 import Circle from "ol/style/Circle";
 import { Fill, Stroke, Style } from "ol/style";
 import View from "ol/View";
 import "ol/ol.css";
+import { basemapTileLayer } from "./basemapTileLayer";
 
 function withAlpha(color: string, alpha: number): string {
   if (color.startsWith("rgba(")) {
@@ -41,6 +41,26 @@ function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
+// Number of quantile (equal-count) classes the choropleth shades into. Five is
+// the long-standing default for sequential thematic maps and matches the class
+// count the legend renders.
+const CLASS_COUNT = 5;
+// Dedicated "No data" colour: a neutral slate, deliberately OUTSIDE the blues
+// ramp so an un-valued geography never reads as "lowest value" (the honesty
+// contract). Both the fill and the legend row use this exact colour.
+const NO_DATA_COLOR = "rgba(148, 163, 184, 0.5)";
+
+/** Discrete swatch colour for class `index` of `total` -- a sample of the
+ * sequential Blues ramp at the class midpoint, so the legend swatch and the map
+ * fill for a class are identical. */
+function classColor(index: number, total: number): string {
+  const t = total <= 1 ? 0.6 : (index + 0.5) / total;
+  return interpolateBlues(t);
+}
+
+const formatMeasure = (n: number): string =>
+  Math.round(n).toLocaleString("en-US");
+
 function paintStyle(
   response: QueryResponse,
   overlayResponse: QueryResponse | undefined,
@@ -50,11 +70,8 @@ function paintStyle(
   const joined = measure
     ? valuesByGeoid(response, measure)
     : new Map<string, number>();
-  const span = extentOf(joined);
-  const ramp =
-    span === undefined
-      ? undefined
-      : scaleSequential(interpolateBlues).domain([span[0], span[1]]);
+  const boundaries = quantileBreaks(joined.values(), CLASS_COUNT);
+  const classCount = Math.max(legendClasses(boundaries).length, 1);
   const overlayMeasure = overlayResponse
     ? firstMeasureKey(overlayResponse)
     : undefined;
@@ -68,10 +85,14 @@ function paintStyle(
   }) => {
     const geoid = String(feature.get("geoid") ?? "");
     const value = joined.get(geoid);
+    const classIndex =
+      value === undefined ? -1 : classIndexOf(value, boundaries);
+    // A valued geography is painted its class colour; an un-valued one (or an
+    // out-of-range value) is the dedicated No-data slate, never a value band.
     const fill =
-      ramp && value !== undefined
-        ? withAlpha(ramp(value), 0.72)
-        : "rgba(255,255,255,0.15)";
+      classIndex >= 0
+        ? withAlpha(classColor(classIndex, classCount), 0.78)
+        : NO_DATA_COLOR;
     const selected = geoid === selectedGeoid;
     const overlayValue = overlayJoined?.get(geoid);
     const stroke = new Stroke({
@@ -96,22 +117,6 @@ function paintStyle(
       stroke,
     });
   };
-}
-
-function tileLayerFor(basemap: MapViewSpec["basemap"]): TileLayer | undefined {
-  const tileUrl = xyzUrlForBasemap(basemap);
-  if (basemap === "none" || tileUrl === undefined) {
-    return undefined;
-  }
-  return new TileLayer({
-    source:
-      basemap === "osm"
-        ? new OSM()
-        : new XYZ({
-            url: tileUrl,
-            attributions: "© OpenStreetMap contributors",
-          }),
-  });
 }
 
 export const ChoroplethMap = memo(function ChoroplethMap({
@@ -150,7 +155,8 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   const measureKeyRef = useRef(measureKey);
   valuesRef.current = values;
   measureKeyRef.current = measureKey;
-  const domain = extentOf(values);
+  const boundaries = quantileBreaks(values.values(), CLASS_COUNT);
+  const classes = legendClasses(boundaries);
   const overlayKey = overlayResponse
     ? firstMeasureKey(overlayResponse)
     : undefined;
@@ -258,7 +264,7 @@ export const ChoroplethMap = memo(function ChoroplethMap({
       map.removeLayer(tileRef.current);
       tileRef.current = null;
     }
-    const next = tileLayerFor(mapView.basemap);
+    const next = basemapTileLayer(mapView.basemap);
     if (next) {
       map.getLayers().insertAt(0, next);
       tileRef.current = next;
@@ -276,35 +282,87 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   return (
     <section>
       <div ref={hostRef} className="choropleth" />
-      <p className="legend">
-        {domain && measureKey ? (
-          <>
-            <span>{measureKey}</span>
-            <span className="legend-ramp">
-              {legendStops(domain).map((stop) => {
-                const span = domain[1] - domain[0];
-                const t = span === 0 ? 0 : (stop - domain[0]) / span;
-                return (
-                  <i
-                    key={stop}
-                    className="legend-swatch"
-                    style={{ background: interpolateBlues(t) }}
-                    title={String(Math.round(stop))}
-                  />
-                );
-              })}
+      {classes.length && measureKey ? (
+        <div
+          className="legend legend-classed"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "6px 14px",
+            marginTop: 8,
+            fontSize: 12,
+            lineHeight: 1.4,
+          }}
+        >
+          <span className="legend-measure" style={{ fontWeight: 600 }}>
+            {measureKey}
+          </span>
+          <ul
+            className="legend-classes"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "4px 12px",
+              margin: 0,
+              padding: 0,
+              listStyle: "none",
+            }}
+          >
+            {classes.map((cls, index) => (
+              <li
+                key={`${cls.min}-${cls.max}-${index}`}
+                className="legend-class"
+                style={{ display: "flex", alignItems: "center", gap: 6 }}
+              >
+                <i
+                  className="legend-swatch"
+                  aria-hidden="true"
+                  style={{
+                    display: "inline-block",
+                    width: 14,
+                    height: 14,
+                    borderRadius: 3,
+                    background: classColor(index, classes.length),
+                  }}
+                />
+                <span className="legend-interval">
+                  {formatClassInterval(cls, formatMeasure)}
+                </span>
+              </li>
+            ))}
+            <li
+              className="legend-class legend-nodata"
+              style={{ display: "flex", alignItems: "center", gap: 6 }}
+            >
+              <i
+                className="legend-swatch"
+                aria-hidden="true"
+                style={{
+                  display: "inline-block",
+                  width: 14,
+                  height: 14,
+                  borderRadius: 3,
+                  background: NO_DATA_COLOR,
+                }}
+              />
+              <span className="legend-interval">No data</span>
+            </li>
+          </ul>
+          {overlayDomain ? (
+            <span className="legend-overlay">
+              {`Orange outline ${formatMeasure(overlayDomain[0])} – ${formatMeasure(overlayDomain[1])} (${overlayTitle ?? overlayKey})`}
             </span>
-            <span>
-              {Math.round(domain[0])} to {Math.round(domain[1])}
-            </span>
-          </>
-        ) : (
-          "No numeric values to color"
-        )}
-        {overlayDomain
-          ? ` · Orange outline ${Math.round(overlayDomain[0])} to ${Math.round(overlayDomain[1])} (${overlayTitle ?? overlayKey})`
-          : ""}
-      </p>
+          ) : null}
+        </div>
+      ) : (
+        <p className="legend" style={{ marginTop: 8, fontSize: 12 }}>
+          No numeric values to color
+          {overlayDomain
+            ? ` · Orange outline ${formatMeasure(overlayDomain[0])} – ${formatMeasure(overlayDomain[1])} (${overlayTitle ?? overlayKey})`
+            : ""}
+        </p>
+      )}
     </section>
   );
 });

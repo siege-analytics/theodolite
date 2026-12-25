@@ -296,6 +296,60 @@ describe("dashboardSnapshot", () => {
     });
   });
 
+  it("keeps a first-party same-origin basemap on a map panel, drops an external one", () => {
+    const dataset = {
+      id: "primary",
+      title: "Contributions",
+      query: specFromParts({
+        registry,
+        geography: { level: "county", vintage: "2024" },
+        limit: 5,
+      }),
+    };
+    const firstParty = dashboardFromUnknown({
+      id: "playground",
+      title: "Map",
+      datasets: [dataset],
+      panels: [
+        {
+          id: "map",
+          title: "Map",
+          kind: "map",
+          datasetId: "primary",
+          mapView: {
+            basemap: { kind: "raster-xyz", url: "/basemap/{z}/{x}/{y}.png" },
+          },
+        },
+      ],
+    });
+    expect(firstParty?.panels[0]?.mapView?.basemap).toEqual({
+      kind: "raster-xyz",
+      url: "/basemap/{z}/{x}/{y}.png",
+    });
+
+    const external = dashboardFromUnknown({
+      id: "playground",
+      title: "Map",
+      datasets: [dataset],
+      panels: [
+        {
+          id: "map",
+          title: "Map",
+          kind: "map",
+          datasetId: "primary",
+          mapView: {
+            basemap: {
+              kind: "raster-xyz",
+              url: "https://tile.external/{z}/{x}/{y}.png",
+            },
+          },
+        },
+      ],
+    });
+    // The external basemap is rejected => the whole mapView is dropped.
+    expect(external?.panels[0]?.mapView).toBeUndefined();
+  });
+
   it("keeps a line panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",
