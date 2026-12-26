@@ -1,0 +1,65 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Map-host sizing for the embed bundle.
+ *
+ * Theodolite's map components set NO height on their OpenLayers target divs,
+ * and the only CSS the embed otherwise inlines (ol.css + react-querybuilder)
+ * does not size them either. A consumer sizes only the OUTER custom-element
+ * host (e.g. the storeminder portal `#sm-ta-ol` at 360px, or the market-map
+ * box at 560px, each with the element itself at height:100%). Without the
+ * rules below the intervening component wrappers (`.vector-overlay`,
+ * `.agent-page`, `.agent-page-overlay`) default to `height:auto`, collapse to
+ * their content, and the OL target (`.vector-overlay-map` / `.choropleth`)
+ * resolves to 0px -> the map renders BLANK even though the outer host is
+ * sized (height:100% has no definite-height ancestor to resolve against).
+ *
+ * Fix: make each wrapper a full-height flex column so a sized host cascades
+ * its height down to the OL target, which flex-grows to fill. A `min-height`
+ * floor guarantees a drawable (non-zero-height) target even where the host
+ * leaves the column unsized or a sibling (header, facets, legend) would
+ * otherwise consume all the space. Components own their own fill; a consumer
+ * never has to set inner heights.
+ *
+ * Embed-scoped on purpose (imported from the embed entry, not the react
+ * package) so only the vendored bundle carries it. Light-DOM mount
+ * (mount()/mountVectorOverlay() render into the custom element itself, no
+ * shadow root), so this injected stylesheet cascades into the components.
+ */
+
+/* Standalone vector overlay: the portal trade-area map, and the drawn layer
+   of the market analytical map (AgentPage renders it in .agent-page-overlay). */
+.vector-overlay {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.vector-overlay-map {
+  flex: 1 1 auto;
+  min-height: 200px;
+}
+
+/* AgentPage chrome (market analytical map): header + map/overlay + facets
+   stack in a column, so the map region needs a defined height rather than a
+   pure flex that a tall facet list could starve. */
+.agent-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.agent-page-map,
+.agent-page-overlay {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 320px;
+}
+
+/* Choropleth OL target (the demographics fast-follow, #4275, lands here). */
+.choropleth {
+  flex: 1 1 auto;
+  min-height: 320px;
+}

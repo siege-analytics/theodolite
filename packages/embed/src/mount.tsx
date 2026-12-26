@@ -9,6 +9,10 @@ import type {
 import { DataSourceClient } from "@theodolite/core";
 import { AgentPage, QueryWorkbench, VectorOverlayMap } from "@theodolite/react";
 import "react-querybuilder/dist/query-builder.css";
+// Sizes the OL map hosts so they fill their outer element instead of
+// collapsing to 0px (blank map). injectStyle (tsup) inlines this into the
+// bundle; the light-DOM mount lets it cascade into the components.
+import "./theodolite-embed.css";
 
 /**
  * Builds a client for a data-source URL. Hosts whose backend does not speak
