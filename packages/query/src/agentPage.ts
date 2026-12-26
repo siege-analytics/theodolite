@@ -6,15 +6,12 @@ import type {
   AgentPageSpec,
   DatasetSpec,
   GeometryKind,
-  LayerKind,
-  LayerSpec,
-  LayerStyle,
-  MultiLayerMapSpec,
   QueryGeography,
   TemporalWindowRef,
 } from "@theodolite/core";
 import { basemapFromUnknown } from "@theodolite/core";
 import { querySpecFromUnknown } from "./spec";
+import { multiLayerMapSpecFromUnknown } from "./layerSpec";
 
 /**
  * Validate/normalize untrusted JSON into an AgentPageSpec (the config-driven
@@ -121,150 +118,6 @@ export function agentPageFromUnknown(
     ...(map ? { map } : {}),
     facets,
     ...(layers ? { layers } : {}),
-  };
-}
-
-function isLayerKind(value: unknown): value is LayerKind {
-  return value === "point" || value === "line" || value === "polygon";
-}
-
-/**
- * Validate the optional presentational style of ONE overlay layer. Every
- * field is optional and independently gated, so a style object with one bad
- * field keeps its good fields rather than being dropped wholesale (the
- * renderer fills neutral per-kind defaults for whatever is absent). Returns
- * `undefined` only when NOTHING valid survives, so the caller can omit the
- * key entirely.
- */
-function layerStyleFromUnknown(value: unknown): LayerStyle | undefined {
-  if (typeof value !== "object" || value === null) {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  const style: {
-    fill?: string;
-    stroke?: string;
-    strokeWidth?: number;
-    dashed?: boolean;
-    pointRadius?: number;
-  } = {};
-  if (typeof record["fill"] === "string") {
-    style.fill = record["fill"];
-  }
-  if (typeof record["stroke"] === "string") {
-    style.stroke = record["stroke"];
-  }
-  if (
-    typeof record["strokeWidth"] === "number" &&
-    Number.isFinite(record["strokeWidth"])
-  ) {
-    style.strokeWidth = record["strokeWidth"];
-  }
-  if (typeof record["dashed"] === "boolean") {
-    style.dashed = record["dashed"];
-  }
-  if (
-    typeof record["pointRadius"] === "number" &&
-    Number.isFinite(record["pointRadius"])
-  ) {
-    style.pointRadius = record["pointRadius"];
-  }
-  return Object.keys(style).length > 0 ? style : undefined;
-}
-
-/**
- * Validate ONE host-fed overlay layer. `id`/`label`/`kind` are required; the
- * `geojson` must be present AND an object (a GeoJSON FeatureCollection,
- * Feature, or geometry -- all objects), never a primitive/null/absent, since
- * the renderer hands it straight to OpenLayers' GeoJSON reader. A layer
- * failing any required check is rejected (returns `undefined`); the caller
- * drops it, mirroring how the renderer drops an individual unparseable layer
- * and shows its honest "could not be drawn" legend note.
- */
-function layerSpecFromUnknown(value: unknown): LayerSpec | undefined {
-  if (typeof value !== "object" || value === null) {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  if (
-    typeof record["id"] !== "string" ||
-    typeof record["label"] !== "string" ||
-    !isLayerKind(record["kind"])
-  ) {
-    return undefined;
-  }
-  // geojson is opaque host data, but it must at least be an object -- a
-  // string/number/boolean/null/absent value can never be a GeoJSON
-  // FeatureCollection|Feature|Geometry and would only throw at the reader.
-  const geojson = record["geojson"];
-  if (typeof geojson !== "object" || geojson === null) {
-    return undefined;
-  }
-  const style = layerStyleFromUnknown(record["style"]);
-  return {
-    id: record["id"],
-    label: record["label"],
-    kind: record["kind"],
-    geojson,
-    ...(style ? { style } : {}),
-    ...(typeof record["visible"] === "boolean"
-      ? { visible: record["visible"] }
-      : {}),
-    ...(typeof record["legendSwatch"] === "string"
-      ? { legendSwatch: record["legendSwatch"] }
-      : {}),
-    ...(typeof record["emptyNote"] === "string"
-      ? { emptyNote: record["emptyNote"] }
-      : {}),
-    ...(typeof record["attribution"] === "string"
-      ? { attribution: record["attribution"] }
-      : {}),
-  };
-}
-
-/**
- * Validate/normalize untrusted JSON into a {@link MultiLayerMapSpec} (the
- * `"layers"` vector-overlay stage). `layers` must be a non-empty array; each
- * entry is validated by {@link layerSpecFromUnknown} and invalid entries are
- * DROPPED (honest degradation, not whole-spec rejection). Returns `undefined`
- * when `layers` is absent/not-an-array OR when NO layer survives validation,
- * so a caller can simply omit the overlay. `basemap` reuses the shared
- * `basemapFromUnknown` (so a same-origin FirstPartyBasemap validates
- * identically to the choropleth path); `projectionCode` is an optional
- * string, defaulting at the renderer to the equal-area default.
- *
- * Exported because it is the ONLY runtime validator for the `MultiLayerMapSpec`
- * shape: PR #27 added the `"layers"` panel type + renderer but no untrusted
- * -JSON validator, so every host feeding overlay layers through untrusted
- * JSON (here, and any future dashboard-panel wiring) shares this one.
- */
-export function multiLayerMapSpecFromUnknown(
-  value: unknown,
-): MultiLayerMapSpec | undefined {
-  if (typeof value !== "object" || value === null) {
-    return undefined;
-  }
-  const record = value as Record<string, unknown>;
-  if (!Array.isArray(record["layers"])) {
-    return undefined;
-  }
-  const layers: LayerSpec[] = [];
-  for (const item of record["layers"]) {
-    const layer = layerSpecFromUnknown(item);
-    if (layer) {
-      layers.push(layer);
-    }
-  }
-  if (layers.length === 0) {
-    return undefined;
-  }
-  const basemap = basemapFromUnknown(record["basemap"]);
-  return {
-    layers,
-    ...(basemap !== undefined ? { basemap } : {}),
-    ...(typeof record["projectionCode"] === "string"
-      ? { projectionCode: record["projectionCode"] }
-      : {}),
   };
 }
 
