@@ -7,3 +7,5 @@ LICENSE
 docs
 CURSOR_KICKOFF.md
 README.md
+packages/embed/test-results
+packages/embed/playwright-report

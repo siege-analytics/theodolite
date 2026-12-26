@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type {
   Capabilities,
+  MapViewSpec,
+  PanelSpec,
   QueryGroup,
   QueryResponse,
   QuerySelect,
@@ -486,6 +488,140 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.mapView?.measureKey).toBe("income");
   });
 
+  // Regression for #31: the `"layers"` vector-overlay panel kind must be
+  // reachable through the untrusted dashboard-spec JSON path (the embed's
+  // `dashboard-spec` attribute -> dashboardFromUnknown -> panelSpecFromUnknown),
+  // not only through the AgentPage overlay path. Before the fix `isPanelKind`
+  // omitted "layers" (so the panel was SILENTLY DROPPED) and
+  // panelSpecFromUnknown never carried the validated MultiLayerMapSpec.
+  describe('"layers" panel through the untrusted dashboard-spec path (#31)', () => {
+    const layersDataset = {
+      id: "primary",
+      title: "Contributions",
+      query: specFromParts({
+        registry,
+        geography: { level: "county", vintage: "2024" },
+        limit: 5,
+      }),
+    };
+    const wellFormedLayers = {
+      basemap: "none",
+      projectionCode: "EPSG:5070",
+      layers: [
+        {
+          id: "store",
+          label: "Store",
+          kind: "point",
+          geojson: { type: "Point", coordinates: [0, 0] },
+          style: { fill: "#1A2D7A", pointRadius: 7 },
+        },
+        {
+          id: "catchment",
+          label: "Trade area (Huff)",
+          kind: "polygon",
+          geojson: { type: "Polygon", coordinates: [] },
+          style: { stroke: "#1A2D7A", dashed: true },
+          attribution: "StoreMinder Huff model",
+        },
+      ],
+    };
+
+    it("round-trips a layers panel (reachable through the JSON path) with its layers intact, alongside a sibling map panel", () => {
+      const parsed = dashboardFromUnknown({
+        id: "playground",
+        title: "Overlay dashboard",
+        datasets: [layersDataset],
+        panels: [
+          {
+            id: "map",
+            title: "Choropleth",
+            kind: "map",
+            datasetId: "primary",
+          },
+          {
+            id: "overlay",
+            title: "Store + trade area",
+            kind: "layers",
+            datasetId: "primary",
+            layers: wellFormedLayers,
+          },
+        ],
+      });
+      // Pre-fix the layers panel was silently dropped -> only the map panel
+      // survived (length 1). The fix makes it reachable (length 2).
+      expect(parsed?.panels.length).toBe(2);
+      expect(parsed?.panels[1]?.kind).toBe("layers");
+      expect(parsed?.panels[1]?.layers?.basemap).toBe("none");
+      expect(parsed?.panels[1]?.layers?.projectionCode).toBe("EPSG:5070");
+      expect(parsed?.panels[1]?.layers?.layers.map((l) => l.id)).toEqual([
+        "store",
+        "catchment",
+      ]);
+      expect(parsed?.panels[1]?.layers?.layers[0]?.style).toEqual({
+        fill: "#1A2D7A",
+        pointRadius: 7,
+      });
+    });
+
+    it("sanitizes the untrusted overlay: an invalid individual layer is dropped, valid ones survive (trust boundary, not whole-panel rejection)", () => {
+      const parsed = dashboardFromUnknown({
+        id: "playground",
+        title: "Overlay dashboard",
+        datasets: [layersDataset],
+        panels: [
+          {
+            id: "overlay",
+            title: "Store + trade area",
+            kind: "layers",
+            datasetId: "primary",
+            layers: {
+              layers: [
+                {
+                  id: "store",
+                  label: "Store",
+                  kind: "point",
+                  geojson: { type: "Point", coordinates: [0, 0] },
+                },
+                // Untrusted junk: geojson is a primitive (never a valid
+                // GeoJSON object) -> this layer must be dropped by the shared
+                // validator before it ever reaches the OpenLayers reader.
+                {
+                  id: "evil",
+                  label: "evil",
+                  kind: "point",
+                  geojson: "<script>alert(1)</script>",
+                },
+              ],
+            },
+          },
+        ],
+      });
+      expect(parsed?.panels[0]?.kind).toBe("layers");
+      expect(parsed?.panels[0]?.layers?.layers.map((l) => l.id)).toEqual([
+        "store",
+      ]);
+    });
+
+    it("drops a malformed layers block but STILL keeps the panel (non-fatal contract)", () => {
+      const parsed = dashboardFromUnknown({
+        id: "playground",
+        title: "Overlay dashboard",
+        datasets: [layersDataset],
+        panels: [
+          {
+            id: "overlay",
+            title: "Overlay",
+            kind: "layers",
+            datasetId: "primary",
+            layers: { layers: "not-an-array" },
+          },
+        ],
+      });
+      expect(parsed?.panels[0]?.kind).toBe("layers");
+      expect(parsed?.panels[0]?.layers).toBeUndefined();
+    });
+  });
+
   it("rejects a spec with no panels", () => {
     expect(
       dashboardFromUnknown({
@@ -495,6 +631,112 @@ describe("dashboardSnapshot", () => {
         panels: [],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
+  // Compile-time half: adding or removing a field on PanelSpec / MapViewSpec
+  // breaks these `satisfies` checks until the key list is updated, which forces
+  // the author to the round-trip assertions below -- so a new spec field cannot
+  // be silently dropped by panelSpecFromUnknown / dashboardFromUnknown the way
+  // the `"layers"` field was in #31.
+  const PANEL_SPEC_KEYS = {
+    id: true,
+    title: true,
+    kind: true,
+    datasetId: true,
+    overlayDatasetId: true,
+    mapView: true,
+    layout: true,
+    scatter: true,
+    layers: true,
+  } satisfies Record<keyof PanelSpec, true>;
+
+  const MAP_VIEW_KEYS = {
+    basemap: true,
+    zoom: true,
+    minZoom: true,
+    maxZoom: true,
+    measureKey: true,
+  } satisfies Record<keyof MapViewSpec, true>;
+
+  // A panel with EVERY optional PanelSpec field populated with a valid value.
+  // panelSpecFromUnknown carries each field by presence, not by kind, so one
+  // panel exercises them all.
+  const fullPanel = {
+    id: "p",
+    title: "Everything",
+    kind: "map",
+    datasetId: "primary",
+    overlayDatasetId: "acs",
+    mapView: {
+      basemap: "osm",
+      zoom: 6,
+      minZoom: 3,
+      maxZoom: 12,
+      measureKey: "total",
+    },
+    layout: { x: 0, y: 0, w: 4, h: 3 },
+    scatter: { xKey: "income", yKey: "total" },
+    layers: {
+      basemap: "none",
+      projectionCode: "EPSG:5070",
+      layers: [
+        {
+          id: "store",
+          label: "Store",
+          kind: "point",
+          geojson: { type: "Point", coordinates: [0, 0] },
+        },
+      ],
+    },
+  };
+
+  function parseFullPanel(): PanelSpec | undefined {
+    return dashboardFromUnknown({
+      id: "playground",
+      title: "Full",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+        {
+          id: "acs",
+          title: "ACS",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [fullPanel],
+    })?.panels[0];
+  }
+
+  it("carries EVERY PanelSpec field through the untrusted dashboard-spec path", () => {
+    const panel = parseFullPanel();
+    expect(panel).toBeDefined();
+    for (const key of Object.keys(PANEL_SPEC_KEYS)) {
+      expect(panel).toHaveProperty(key);
+    }
+  });
+
+  it("carries EVERY MapViewSpec field (regression: zoom/minZoom/maxZoom were dropped)", () => {
+    const mapView = parseFullPanel()?.mapView;
+    expect(mapView).toBeDefined();
+    for (const key of Object.keys(MAP_VIEW_KEYS)) {
+      expect(mapView).toHaveProperty(key);
+    }
+    expect(mapView?.zoom).toBe(6);
+    expect(mapView?.minZoom).toBe(3);
+    expect(mapView?.maxZoom).toBe(12);
   });
 });
 

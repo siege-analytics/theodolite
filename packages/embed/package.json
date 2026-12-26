@@ -14,7 +14,8 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "tsup"
+    "build": "tsup",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@theodolite/core": "workspace:*",

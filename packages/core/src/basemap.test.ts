@@ -44,6 +44,44 @@ describe("isFirstPartyBasemap", () => {
     ).toBe(true);
   });
 
+  it("accepts a well-formed same-origin vector-style basemap", () => {
+    expect(
+      isFirstPartyBasemap({
+        kind: "vector-style",
+        styleUrl: "/static/basemap/style.json",
+      }),
+    ).toBe(true);
+    expect(
+      isFirstPartyBasemap({
+        kind: "vector-style",
+        styleUrl: "/static/basemap/style.json",
+        attribution: "© OpenStreetMap contributors (ODbL)",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a vector-style basemap with an external or missing styleUrl", () => {
+    expect(
+      isFirstPartyBasemap({
+        kind: "vector-style",
+        styleUrl: "https://external.example/style.json",
+      }),
+    ).toBe(false);
+    expect(
+      isFirstPartyBasemap({
+        kind: "vector-style",
+        styleUrl: "//external.example/style.json",
+      }),
+    ).toBe(false);
+    // A raster `url` does not satisfy the vector-style shape.
+    expect(
+      isFirstPartyBasemap({
+        kind: "vector-style",
+        url: "/basemap/{z}/{x}/{y}.png",
+      }),
+    ).toBe(false);
+  });
+
   it("rejects malformed or external objects", () => {
     expect(isFirstPartyBasemap(null)).toBe(false);
     expect(isFirstPartyBasemap("osm")).toBe(false);
@@ -93,6 +131,30 @@ describe("basemapFromUnknown", () => {
       attribution: "© Acme",
     });
     expect((result as Record<string, unknown>)["evil"]).toBeUndefined();
+  });
+
+  it("reconstructs a vector-style basemap from only its known fields", () => {
+    const result = basemapFromUnknown({
+      kind: "vector-style",
+      styleUrl: "/static/basemap/style.json",
+      attribution: "© OpenStreetMap contributors (ODbL)",
+      evil: "drop-me",
+    });
+    expect(result).toEqual({
+      kind: "vector-style",
+      styleUrl: "/static/basemap/style.json",
+      attribution: "© OpenStreetMap contributors (ODbL)",
+    });
+    expect((result as Record<string, unknown>)["evil"]).toBeUndefined();
+  });
+
+  it("rejects a vector-style basemap with an external styleUrl", () => {
+    expect(
+      basemapFromUnknown({
+        kind: "vector-style",
+        styleUrl: "https://external.example/style.json",
+      }),
+    ).toBeUndefined();
   });
 
   it("omits attribution when absent rather than setting it undefined", () => {

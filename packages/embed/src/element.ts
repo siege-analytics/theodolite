@@ -2,6 +2,7 @@
 import type {
   AgentPageSpec,
   DashboardSpec,
+  DataSourceClientLike,
   MultiLayerMapSpec,
 } from "@theodolite/core";
 import {
@@ -10,6 +11,7 @@ import {
   multiLayerMapSpecFromUnknown,
 } from "@theodolite/query";
 import { mount, mountVectorOverlay } from "./mount";
+import type { DataSourceClientFactory } from "./mount";
 
 export const THEODOLITE_DASHBOARD_TAG = "theodolite-dashboard";
 export const THEODOLITE_VECTOR_OVERLAY_TAG = "theodolite-vector-overlay";
@@ -80,6 +82,29 @@ export function defineTheodoliteDashboard(): void {
     class TheodoliteDashboard extends HTMLElement {
       #unmount: (() => void) | undefined;
 
+      /**
+       * Bearer token for the data source, set as a JS PROPERTY
+       * (`el.authToken = "..."`) rather than an attribute, so the secret never
+       * lives in the serialized DOM. This is the RECOMMENDED channel; it is
+       * preferred over the `auth-token` attribute when both are present. Set it
+       * before the element connects (there is no attribute/property observer
+       * that re-mounts on change). See the `auth-token` note below.
+       */
+      authToken: string | undefined;
+
+      /**
+       * Per-element data-source client injection, set as JS PROPERTIES before
+       * the element connects. Lets two `<theodolite-dashboard>` elements on one
+       * page talk to DIFFERENT backends/adapters instead of being forced to
+       * share the module-global factory (`setDataSourceClientFactory`). An
+       * injected `client` is used as-is; otherwise `createClient` builds one;
+       * otherwise the module-global default applies (precedence matches
+       * `mount()`'s `resolveClient`). Both default to undefined, so an element
+       * that sets neither behaves exactly as before.
+       */
+      client: DataSourceClientLike | undefined;
+      createClient: DataSourceClientFactory | undefined;
+
       connectedCallback(): void {
         const dataSourceUrl = this.getAttribute("data-source-url");
         if (!dataSourceUrl) {
@@ -88,11 +113,20 @@ export function defineTheodoliteDashboard(): void {
         const { dashboardSpec, agentPageSpec } = specsFromRawJson(
           this.getAttribute("dashboard-spec"),
         );
+        // Prefer the non-reflected `authToken` PROPERTY over the `auth-token`
+        // ATTRIBUTE. A token in a reflected DOM attribute is readable by any
+        // script/extension on the page and serializes into any HTML snapshot
+        // (error reporters, SSR dumps), so the attribute is DISCOURAGED and
+        // kept only for back-compat; hosts should set the property instead.
+        const authToken =
+          this.authToken ?? this.getAttribute("auth-token") ?? undefined;
         this.#unmount = mount(this, {
           dataSourceUrl,
           dashboardSpec,
           agentPageSpec,
-          authToken: this.getAttribute("auth-token") ?? undefined,
+          authToken,
+          ...(this.client ? { client: this.client } : {}),
+          ...(this.createClient ? { createClient: this.createClient } : {}),
         });
       }
 

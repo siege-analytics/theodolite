@@ -13,11 +13,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 9.15.9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -30,21 +30,44 @@ jobs:
   build-embed:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 9.15.9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @theodolite/embed build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: theodolite-embed-dist
           path: packages/embed/dist
           if-no-files-found: error
+
+  # Real-browser render gate for the OpenLayers map path (#45). jsdom cannot
+  # mount OpenLayers, so the unit tests only assert the CSS cascade; this job
+  # loads the committed demo harness in headless chromium and asserts the maps
+  # actually DREW in both storeminder host shapes, so the blank-map class
+  # (storeminder #4276/#4277/#4278) cannot silently regress.
+  map-render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @theodolite/embed build
+      - name: Install Playwright chromium + OS deps
+        run: pnpm exec playwright install --with-deps chromium
+      - name: OL render gate (headless chromium)
+        run: pnpm --filter @theodolite/embed test:e2e
 
   # Publishes the embed bundle as a GitHub Release asset so hosts can fetch
   # a pinned build without a container registry. Runs only on pushes to
@@ -56,7 +79,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: theodolite-embed-dist
           path: dist

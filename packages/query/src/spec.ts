@@ -22,6 +22,7 @@ import type {
 } from "@theodolite/core";
 import { basemapFromUnknown } from "@theodolite/core";
 import { defaultLayoutForIndex } from "./layout";
+import { multiLayerMapSpecFromUnknown } from "./layerSpec";
 
 export interface BuilderField {
   readonly name: string;
@@ -641,7 +642,8 @@ function isPanelKind(value: string): value is PanelKind {
     value === "scatter" ||
     value === "sankey" ||
     value === "topN" ||
-    value === "timeline"
+    value === "timeline" ||
+    value === "layers"
   );
 }
 
@@ -745,14 +747,33 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
     const mapRecord = mapViewValue as Record<string, unknown>;
     const basemap = basemapFromUnknown(mapRecord["basemap"]);
     if (basemap !== undefined) {
+      // zoom/minZoom/maxZoom are finite numbers consumed by ChoroplethMap
+      // (view.setZoom etc.). They are carried here so an untrusted
+      // dashboard-spec can set the initial view, not only an in-process typed
+      // DashboardSpec -- the same drift class as #31 (arch-review #41).
+      const finiteNumber = (v: unknown): number | undefined =>
+        typeof v === "number" && Number.isFinite(v) ? v : undefined;
+      const zoom = finiteNumber(mapRecord["zoom"]);
+      const minZoom = finiteNumber(mapRecord["minZoom"]);
+      const maxZoom = finiteNumber(mapRecord["maxZoom"]);
       mapView = {
         basemap,
+        ...(zoom !== undefined ? { zoom } : {}),
+        ...(minZoom !== undefined ? { minZoom } : {}),
+        ...(maxZoom !== undefined ? { maxZoom } : {}),
         ...(typeof mapRecord["measureKey"] === "string"
           ? { measureKey: mapRecord["measureKey"] }
           : {}),
       };
     }
   }
+  // The `"layers"` vector-overlay stage for a `kind: "layers"` panel. Validated
+  // through the SAME shared untrusted-JSON validator the AgentPage overlay path
+  // uses (`multiLayerMapSpecFromUnknown`), so a host-fed dashboard spec cannot
+  // smuggle an unvalidated overlay in through the dashboard path. A malformed
+  // or absent `layers` block degrades to `undefined` (the field is simply
+  // omitted) per the non-fatal contract -- the panel itself still round-trips.
+  const layers = multiLayerMapSpecFromUnknown(record["layers"]);
   return {
     id: record["id"],
     title: record["title"],
@@ -762,6 +783,7 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
       ? { overlayDatasetId: record["overlayDatasetId"] }
       : {}),
     ...(mapView ? { mapView } : {}),
+    ...(layers ? { layers } : {}),
     ...(layout ? { layout } : {}),
     ...(typeof record["scatter"] === "object" &&
     record["scatter"] !== null &&
