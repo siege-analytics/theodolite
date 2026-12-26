@@ -113,4 +113,28 @@ describe("AgentPage vector-overlay stage", () => {
     render(<AgentPage client={client} spec={spec} />);
     expect(screen.getByTestId("overlay-basemap").textContent).toBe("osm");
   });
+
+  it("renders an overlay-only page (no map/facets/datasets) with a 'coming' placeholder and the overlay, no choropleth", () => {
+    const { client } = makeMockClient({ entitlement: "public" });
+    // The overlay-only shape: no datasets/map/facets, only a layers stage.
+    const spec: AgentPageSpec = {
+      id: "market-map",
+      title: "Market analytical map",
+      entity: { geoid: "48491", name: "Fastime", kind: "store" },
+      geography: { level: "tract", vintage: "2022" },
+      datasets: [],
+      layers: {
+        basemap: "none",
+        layers: [
+          { id: "store", label: "Store", kind: "point", geojson: samplePoint },
+        ],
+      },
+    };
+    render(<AgentPage client={client} spec={spec} />);
+    // Overlay present; choropleth replaced by an honest placeholder, not an error.
+    expect(screen.getByTestId("overlay-stub")).toBeTruthy();
+    expect(screen.getByText(/coming soon/i)).toBeTruthy();
+    expect(screen.queryByText(/Could not load map data/i)).toBeNull();
+    expect(screen.queryByText(/Loading map/i)).toBeNull();
+  });
 });

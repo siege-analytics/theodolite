@@ -26,9 +26,16 @@ import { querySpecFromUnknown } from "./spec";
  * requires a well-formed `temporalRef` and
  * has no dataset reference at all -- its data comes from
  * `DataSourceClientLike.temporalWindow()`, not `/query`.
- * Facets failing either check are dropped; the whole page is rejected
- * (returns undefined) when it has no datasets, no valid map dataset, or no
- * surviving facets.
+ * Facets failing either check are dropped.
+ *
+ * A page validates as ONE of two mutually-exclusive shapes, decided by whether
+ * any dataset parsed:
+ *  * a CHOROPLETH page (>=1 dataset) -- the original contract, UNCHANGED: a
+ *    resolvable `map` dataset and >=1 surviving facet are required, else
+ *    rejected (returns undefined). A `layers` overlay is an optional extra.
+ *  * an OVERLAY-ONLY page (0 datasets) -- no choropleth/`map`/`facets`; a valid
+ *    `layers` vector-overlay stage is required instead, else rejected.
+ * An empty page (no datasets AND no overlay) is rejected in both arms.
  */
 export function agentPageFromUnknown(
   value: unknown,
@@ -42,35 +49,35 @@ export function agentPageFromUnknown(
   }
   const entity = entityFromUnknown(record["entity"]);
   const geography = geographyFromUnknown(record["geography"]);
-  if (!entity || !geography || !Array.isArray(record["datasets"])) {
+  if (!entity || !geography) {
     return undefined;
   }
 
+  // `datasets` is now OPTIONAL: an overlay-only page carries none. An absent or
+  // non-array value is treated as empty (not a hard reject), so the
+  // choropleth-vs-overlay decision below is made purely on how many datasets
+  // actually parsed.
   const datasets: DatasetSpec[] = [];
-  for (const item of record["datasets"]) {
-    if (typeof item !== "object" || item === null) {
-      continue;
+  if (Array.isArray(record["datasets"])) {
+    for (const item of record["datasets"]) {
+      if (typeof item !== "object" || item === null) {
+        continue;
+      }
+      const dataset = item as Record<string, unknown>;
+      const query = querySpecFromUnknown(dataset["query"]);
+      if (
+        typeof dataset["id"] !== "string" ||
+        typeof dataset["title"] !== "string" ||
+        !query
+      ) {
+        continue;
+      }
+      datasets.push({ id: dataset["id"], title: dataset["title"], query });
     }
-    const dataset = item as Record<string, unknown>;
-    const query = querySpecFromUnknown(dataset["query"]);
-    if (
-      typeof dataset["id"] !== "string" ||
-      typeof dataset["title"] !== "string" ||
-      !query
-    ) {
-      continue;
-    }
-    datasets.push({ id: dataset["id"], title: dataset["title"], query });
-  }
-  if (datasets.length === 0) {
-    return undefined;
   }
   const datasetIds = new Set(datasets.map((dataset) => dataset.id));
 
   const map = mapFromUnknown(record["map"], datasetIds);
-  if (!map) {
-    return undefined;
-  }
 
   const facets: AgentFacetSpec[] = [];
   if (Array.isArray(record["facets"])) {
@@ -81,17 +88,29 @@ export function agentPageFromUnknown(
       }
     }
   }
-  if (facets.length === 0) {
+
+  // Optional vector-overlay stage. NON-fatal when the page ALSO has a
+  // choropleth (a malformed `layers` block is just dropped). When it is the
+  // page's ONLY stage its validity is load-bearing (see the gate below).
+  const layers = multiLayerMapSpecFromUnknown(record["layers"]);
+
+  // Two mutually-exclusive valid shapes, decided by whether any dataset
+  // parsed:
+  //  * CHOROPLETH page (>=1 dataset): the pre-existing contract, UNCHANGED --
+  //    a resolvable `map` and >=1 facet are REQUIRED, else the page is
+  //    rejected exactly as before. (A `layers` overlay is an optional extra.)
+  //  * OVERLAY-ONLY page (0 datasets): no choropleth; a valid `layers` stage
+  //    is REQUIRED, else there is nothing to render and the page is rejected.
+  // This rejects an empty page (no datasets AND no overlay) in both arms.
+  if (datasets.length > 0) {
+    if (!map || facets.length === 0) {
+      return undefined;
+    }
+  } else if (!layers) {
     return undefined;
   }
 
   const geometryKind = geometryKindFromUnknown(record["geometryKind"]);
-  // Optional vector-overlay stage. Deliberately NON-fatal: a malformed (or
-  // empty) `layers` block yields `undefined` and the page still renders its
-  // choropleth map + facets -- it must never reject an otherwise-valid page,
-  // the same honest-degradation contract the renderer applies to an
-  // individual unparseable layer.
-  const layers = multiLayerMapSpecFromUnknown(record["layers"]);
   return {
     id: record["id"],
     title: record["title"],
@@ -99,7 +118,7 @@ export function agentPageFromUnknown(
     geography,
     ...(geometryKind ? { geometryKind } : {}),
     datasets,
-    map,
+    ...(map ? { map } : {}),
     facets,
     ...(layers ? { layers } : {}),
   };

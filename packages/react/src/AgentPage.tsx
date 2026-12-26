@@ -195,7 +195,8 @@ export function AgentPage({
     if (!registryReady || readyClientRef.current !== client) {
       return;
     }
-    if (!mapLevelAdvertised) {
+    // No choropleth stage (overlay-only page) ⇒ no boundary features to fetch.
+    if (!mapLevelAdvertised || spec.map === undefined) {
       setFeatures(undefined);
       return;
     }
@@ -216,7 +217,15 @@ export function AgentPage({
     return () => {
       cancelled = true;
     };
-  }, [client, level, vintage, geometryKind, registryReady, mapLevelAdvertised]);
+  }, [
+    client,
+    level,
+    vintage,
+    geometryKind,
+    registryReady,
+    mapLevelAdvertised,
+    spec.map,
+  ]);
 
   const datasets = spec.datasets;
   useEffect(() => {
@@ -288,7 +297,7 @@ export function AgentPage({
   // has no CSV-export surface to additionally gate.
   const timelineFacets = useMemo(
     () =>
-      spec.facets.filter(
+      (spec.facets ?? []).filter(
         (
           facet,
         ): facet is AgentFacetSpec & {
@@ -467,11 +476,17 @@ export function AgentPage({
       });
   }
 
-  const mapResponse = displayResponses[spec.map.datasetId];
-  const mapView: MapViewSpec = {
-    basemap: spec.map.basemap ?? "osm",
-    ...(spec.map.measureKey ? { measureKey: spec.map.measureKey } : {}),
-  };
+  // `map` is optional: an overlay-only page has none, so these stay undefined
+  // and the choropleth block below renders a placeholder instead.
+  const mapResponse = spec.map
+    ? displayResponses[spec.map.datasetId]
+    : undefined;
+  const mapView: MapViewSpec | undefined = spec.map
+    ? {
+        basemap: spec.map.basemap ?? "osm",
+        ...(spec.map.measureKey ? { measureKey: spec.map.measureKey } : {}),
+      }
+    : undefined;
   const entityLabel = spec.entity.name ?? spec.entity.geoid;
 
   return (
@@ -487,9 +502,15 @@ export function AgentPage({
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <div className="agent-page-map">
-        {registryReady && !mapLevelAdvertised ? (
+        {spec.map === undefined ? (
+          // Overlay-only page: no choropleth stage. An honest "coming" note in
+          // place of the map, NOT an error -- the overlay below is the content.
+          <p className="agent-page-map-placeholder">
+            Area demographics map coming soon.
+          </p>
+        ) : registryReady && !mapLevelAdvertised ? (
           <p>No map is available for this view.</p>
-        ) : mapResponse && features ? (
+        ) : mapResponse && features && mapView ? (
           <ChoroplethMap
             features={features}
             response={mapResponse}
@@ -508,13 +529,13 @@ export function AgentPage({
         <div className="agent-page-overlay">
           <VectorOverlayMap
             layers={spec.layers.layers}
-            basemap={spec.layers.basemap ?? spec.map.basemap ?? "none"}
+            basemap={spec.layers.basemap ?? spec.map?.basemap ?? "none"}
             projectionCode={spec.layers.projectionCode ?? projectionCode}
           />
         </div>
       ) : null}
       <div className="agent-page-facets">
-        {spec.facets.map((facet) => {
+        {(spec.facets ?? []).map((facet) => {
           if (facet.kind === "timeline") {
             const temporalResponse = temporalResponses[facet.id];
             return (
