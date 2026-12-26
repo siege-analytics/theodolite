@@ -270,4 +270,20 @@ export interface AgentPageSpec {
   readonly datasets: readonly DatasetSpec[];
   readonly map: AgentMapSpec;
   readonly facets: readonly AgentFacetSpec[];
+  /**
+   * An optional vector-overlay stage drawn ALONGSIDE the choropleth `map`
+   * (the same `"layers"` panel a `DashboardSpec` carries, see
+   * {@link MultiLayerMapSpec}). It lets a curated, read-only Agent page
+   * combine a value-coloured choropleth with N host-fed styled GeoJSON
+   * layers (a store pin, a trade-area/catchment polygon, competitor points,
+   * a building footprint) WITHOUT the `QueryWorkbench` analyst editor chrome
+   * -- the composition the storeminder Portal "market analytical map" needs.
+   *
+   * Its layer geometry is host-fed inline (see {@link LayerSpec}) and is
+   * deliberately DECOUPLED from the datasets/query contract: store geometry is
+   * not an aggregated geoid->value metric, so it never flows through
+   * `/query`. A malformed `layers` block is dropped (the page still renders
+   * its choropleth) rather than rejecting the whole page.
+   */
+  readonly layers?: MultiLayerMapSpec;
 }

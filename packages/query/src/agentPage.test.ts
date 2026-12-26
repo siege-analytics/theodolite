@@ -1,7 +1,32 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, it } from "vitest";
 import type { AgentPageSpec } from "@theodolite/core";
-import { agentPageFromUnknown } from "./agentPage";
+import {
+  agentPageFromUnknown,
+  multiLayerMapSpecFromUnknown,
+} from "./agentPage";
+
+const samplePoint = {
+  type: "Feature",
+  geometry: { type: "Point", coordinates: [-97.7, 30.5] },
+  properties: {},
+};
+const samplePolygon = {
+  type: "Feature",
+  geometry: {
+    type: "Polygon",
+    coordinates: [
+      [
+        [-97.8, 30.4],
+        [-97.6, 30.4],
+        [-97.6, 30.6],
+        [-97.8, 30.6],
+        [-97.8, 30.4],
+      ],
+    ],
+  },
+  properties: {},
+};
 
 const query = {
   select: [
@@ -266,6 +291,147 @@ describe("agentPageFromUnknown", () => {
       expect(page?.facets).toEqual([
         { id: "geo", title: "Geographies", datasetId: "geographies" },
       ]);
+    });
+  });
+
+  describe("optional layers (vector-overlay) stage", () => {
+    it("carries a well-formed layers block with its layers, basemap and projection", () => {
+      const input = baseSpec();
+      input["layers"] = {
+        basemap: "none",
+        projectionCode: "EPSG:5070",
+        layers: [
+          {
+            id: "store",
+            label: "Store",
+            kind: "point",
+            geojson: samplePoint,
+            style: { fill: "#1A2D7A", pointRadius: 7 },
+          },
+          {
+            id: "catchment",
+            label: "Trade area (Huff)",
+            kind: "polygon",
+            geojson: samplePolygon,
+            style: { stroke: "#1A2D7A", dashed: true },
+            attribution: "StoreMinder Huff model",
+            emptyNote: "no trade area derived yet",
+          },
+        ],
+      };
+      const page = agentPageFromUnknown(input);
+      expect(page?.layers?.basemap).toBe("none");
+      expect(page?.layers?.projectionCode).toBe("EPSG:5070");
+      expect(page?.layers?.layers.map((l) => l.id)).toEqual([
+        "store",
+        "catchment",
+      ]);
+      expect(page?.layers?.layers[0]?.style).toEqual({
+        fill: "#1A2D7A",
+        pointRadius: 7,
+      });
+      expect(page?.layers?.layers[1]?.attribution).toBe(
+        "StoreMinder Huff model",
+      );
+    });
+
+    it("renders the page WITHOUT an overlay when layers is absent (choropleth-only path unchanged)", () => {
+      const page = agentPageFromUnknown(baseSpec());
+      expect(page).toBeDefined();
+      expect(page?.layers).toBeUndefined();
+    });
+
+    it("drops a malformed layers block but STILL returns the page (non-fatal)", () => {
+      const input = baseSpec();
+      input["layers"] = { layers: "not-an-array" };
+      const page = agentPageFromUnknown(input);
+      expect(page).toBeDefined();
+      expect(page?.layers).toBeUndefined();
+    });
+
+    it("drops only the invalid layers, keeping the valid ones", () => {
+      const input = baseSpec();
+      input["layers"] = {
+        layers: [
+          { id: "ok", label: "OK", kind: "point", geojson: samplePoint },
+          {
+            id: "bad-kind",
+            label: "Bad",
+            kind: "heatmap",
+            geojson: samplePoint,
+          },
+          { id: "no-geojson", label: "No geo", kind: "point" },
+          { label: "No id", kind: "point", geojson: samplePoint },
+          { id: "prim-geojson", label: "Prim", kind: "point", geojson: 5 },
+        ],
+      };
+      const page = agentPageFromUnknown(input);
+      expect(page?.layers?.layers.map((l) => l.id)).toEqual(["ok"]);
+    });
+
+    it("yields no overlay when every layer is invalid (empty survivor set)", () => {
+      const input = baseSpec();
+      input["layers"] = {
+        layers: [
+          { id: "bad", label: "Bad", kind: "nope", geojson: samplePoint },
+        ],
+      };
+      expect(agentPageFromUnknown(input)?.layers).toBeUndefined();
+    });
+  });
+
+  describe("multiLayerMapSpecFromUnknown (standalone)", () => {
+    it("returns undefined for non-objects, missing layers, and empty arrays", () => {
+      expect(multiLayerMapSpecFromUnknown(null)).toBeUndefined();
+      expect(multiLayerMapSpecFromUnknown("x")).toBeUndefined();
+      expect(multiLayerMapSpecFromUnknown({})).toBeUndefined();
+      expect(multiLayerMapSpecFromUnknown({ layers: [] })).toBeUndefined();
+    });
+
+    it("validates each LayerStyle field independently, keeping good fields and dropping a bad one", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "s",
+            label: "S",
+            kind: "polygon",
+            geojson: samplePolygon,
+            style: {
+              fill: "#fff",
+              strokeWidth: "thick", // bad type -> dropped
+              dashed: true,
+              pointRadius: Number.NaN, // non-finite -> dropped
+            },
+          },
+        ],
+      });
+      expect(spec?.layers[0]?.style).toEqual({ fill: "#fff", dashed: true });
+    });
+
+    it("omits a style object entirely when no style field is valid", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "s",
+            label: "S",
+            kind: "line",
+            geojson: samplePolygon,
+            style: { strokeWidth: "nope" },
+          },
+        ],
+      });
+      expect(spec?.layers[0]).not.toHaveProperty("style");
+    });
+
+    it("accepts a same-origin first-party basemap via the shared validator", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        basemap: { kind: "raster-xyz", url: "/basemap/{z}/{x}/{y}.png" },
+        layers: [{ id: "s", label: "S", kind: "point", geojson: samplePoint }],
+      });
+      expect(spec?.basemap).toEqual({
+        kind: "raster-xyz",
+        url: "/basemap/{z}/{x}/{y}.png",
+      });
     });
   });
 });
