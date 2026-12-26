@@ -1,9 +1,40 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import type { AgentPageSpec, DashboardSpec } from "@theodolite/core";
-import { agentPageFromUnknown, dashboardFromUnknown } from "@theodolite/query";
-import { mount } from "./mount";
+import type {
+  AgentPageSpec,
+  DashboardSpec,
+  MultiLayerMapSpec,
+} from "@theodolite/core";
+import {
+  agentPageFromUnknown,
+  dashboardFromUnknown,
+  multiLayerMapSpecFromUnknown,
+} from "@theodolite/query";
+import { mount, mountVectorOverlay } from "./mount";
 
 export const THEODOLITE_DASHBOARD_TAG = "theodolite-dashboard";
+export const THEODOLITE_VECTOR_OVERLAY_TAG = "theodolite-vector-overlay";
+
+/**
+ * Parse the raw `overlay-spec` attribute JSON into a validated
+ * {@link MultiLayerMapSpec} (the host-fed vector-overlay stage), or `undefined`
+ * for malformed JSON / a payload no layer survives (shares the one runtime
+ * validator `multiLayerMapSpecFromUnknown`). `undefined` degrades the element
+ * to drawing nothing, mirroring `<theodolite-dashboard>`'s blank fallback.
+ */
+export function overlaySpecFromRawJson(
+  raw: string | null,
+): MultiLayerMapSpec | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  return multiLayerMapSpecFromUnknown(parsed);
+}
 
 /**
  * Parse the raw `dashboard-spec` attribute JSON into whichever spec shape it
@@ -63,6 +94,32 @@ export function defineTheodoliteDashboard(): void {
           agentPageSpec,
           authToken: this.getAttribute("auth-token") ?? undefined,
         });
+      }
+
+      disconnectedCallback(): void {
+        this.#unmount?.();
+      }
+    },
+  );
+}
+
+export function defineTheodoliteVectorOverlay(): void {
+  if (customElements.get(THEODOLITE_VECTOR_OVERLAY_TAG)) {
+    return;
+  }
+  customElements.define(
+    THEODOLITE_VECTOR_OVERLAY_TAG,
+    class TheodoliteVectorOverlay extends HTMLElement {
+      #unmount: (() => void) | undefined;
+
+      connectedCallback(): void {
+        // Host-fed inline layers only — no data-source-url, no backend. A
+        // malformed/empty `overlay-spec` draws nothing (degrade), not an error.
+        const spec = overlaySpecFromRawJson(this.getAttribute("overlay-spec"));
+        if (!spec) {
+          return;
+        }
+        this.#unmount = mountVectorOverlay(this, spec);
       }
 
       disconnectedCallback(): void {

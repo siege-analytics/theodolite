@@ -1,14 +1,25 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 export {
   mount,
+  mountVectorOverlay,
   resolveClient,
   setDataSourceClientFactory,
   type DataSourceClientFactory,
   type MountOptions,
+  type VectorOverlayMountOptions,
 } from "./mount";
-export { defineTheodoliteDashboard, THEODOLITE_DASHBOARD_TAG } from "./element";
+export {
+  defineTheodoliteDashboard,
+  defineTheodoliteVectorOverlay,
+  overlaySpecFromRawJson,
+  THEODOLITE_DASHBOARD_TAG,
+  THEODOLITE_VECTOR_OVERLAY_TAG,
+} from "./element";
 
-import { defineTheodoliteDashboard } from "./element";
+import {
+  defineTheodoliteDashboard,
+  defineTheodoliteVectorOverlay,
+} from "./element";
 
 // The published bundle can be consumed as `<script type="module" src="...">`
 // with no host-page wrapper script (a host template may load it directly)
@@ -27,6 +38,17 @@ try {
 } catch (error) {
   console.error(
     "theodolite-embed: failed to register <theodolite-dashboard>",
+    error,
+  );
+}
+
+// Registered in its OWN try/catch so a tag collision on one custom element
+// never suppresses the other (both degrade independently).
+try {
+  defineTheodoliteVectorOverlay();
+} catch (error) {
+  console.error(
+    "theodolite-embed: failed to register <theodolite-vector-overlay>",
     error,
   );
 }
