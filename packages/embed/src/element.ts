@@ -80,6 +80,16 @@ export function defineTheodoliteDashboard(): void {
     class TheodoliteDashboard extends HTMLElement {
       #unmount: (() => void) | undefined;
 
+      /**
+       * Bearer token for the data source, set as a JS PROPERTY
+       * (`el.authToken = "..."`) rather than an attribute, so the secret never
+       * lives in the serialized DOM. This is the RECOMMENDED channel; it is
+       * preferred over the `auth-token` attribute when both are present. Set it
+       * before the element connects (there is no attribute/property observer
+       * that re-mounts on change). See the `auth-token` note below.
+       */
+      authToken: string | undefined;
+
       connectedCallback(): void {
         const dataSourceUrl = this.getAttribute("data-source-url");
         if (!dataSourceUrl) {
@@ -88,11 +98,18 @@ export function defineTheodoliteDashboard(): void {
         const { dashboardSpec, agentPageSpec } = specsFromRawJson(
           this.getAttribute("dashboard-spec"),
         );
+        // Prefer the non-reflected `authToken` PROPERTY over the `auth-token`
+        // ATTRIBUTE. A token in a reflected DOM attribute is readable by any
+        // script/extension on the page and serializes into any HTML snapshot
+        // (error reporters, SSR dumps), so the attribute is DISCOURAGED and
+        // kept only for back-compat; hosts should set the property instead.
+        const authToken =
+          this.authToken ?? this.getAttribute("auth-token") ?? undefined;
         this.#unmount = mount(this, {
           dataSourceUrl,
           dashboardSpec,
           agentPageSpec,
-          authToken: this.getAttribute("auth-token") ?? undefined,
+          authToken,
         });
       }
 
