@@ -268,22 +268,36 @@ export interface AgentPageSpec {
   readonly geography: QueryGeography;
   readonly geometryKind?: GeometryKind;
   readonly datasets: readonly DatasetSpec[];
-  readonly map: AgentMapSpec;
-  readonly facets: readonly AgentFacetSpec[];
   /**
-   * An optional vector-overlay stage drawn ALONGSIDE the choropleth `map`
-   * (the same `"layers"` panel a `DashboardSpec` carries, see
-   * {@link MultiLayerMapSpec}). It lets a curated, read-only Agent page
-   * combine a value-coloured choropleth with N host-fed styled GeoJSON
-   * layers (a store pin, a trade-area/catchment polygon, competitor points,
-   * a building footprint) WITHOUT the `QueryWorkbench` analyst editor chrome
-   * -- the composition the storeminder Portal "market analytical map" needs.
+   * The choropleth map stage. OPTIONAL: a page may omit it (and `facets`) and
+   * carry only a vector-overlay {@link layers} stage -- an "overlay-only"
+   * curated map (store geometry over a basemap) with no geoid->value
+   * choropleth. When `map` IS present the choropleth path is unchanged: it
+   * requires `datasets` and a resolvable `map.datasetId`.
+   */
+  readonly map?: AgentMapSpec;
+  /**
+   * Facet panels (top-N / timeline). OPTIONAL and may be absent/empty on an
+   * overlay-only page (which has no datasets to facet).
+   */
+  readonly facets?: readonly AgentFacetSpec[];
+  /**
+   * A vector-overlay stage: N host-fed, individually-styled GeoJSON layers
+   * (store pin, trade-area/catchment polygon, competitor points, building
+   * footprint) drawn over a basemap -- the same `"layers"` panel a
+   * `DashboardSpec` carries, see {@link MultiLayerMapSpec}.
+   *
+   * It may be drawn ALONGSIDE the choropleth `map`, OR it may be the page's
+   * SOLE stage (an overlay-only page with no `map`/`facets`/`datasets`) -- the
+   * composition the storeminder Portal "market analytical map" needs while its
+   * demographics choropleth is still a fast-follow. Either way it stays a
+   * curated, read-only surface, NOT the `QueryWorkbench` analyst editor.
    *
    * Its layer geometry is host-fed inline (see {@link LayerSpec}) and is
    * deliberately DECOUPLED from the datasets/query contract: store geometry is
    * not an aggregated geoid->value metric, so it never flows through
-   * `/query`. A malformed `layers` block is dropped (the page still renders
-   * its choropleth) rather than rejecting the whole page.
+   * `/query`. A malformed `layers` block is dropped; if it was the page's only
+   * stage the page is rejected, otherwise the choropleth still renders.
    */
   readonly layers?: MultiLayerMapSpec;
 }
