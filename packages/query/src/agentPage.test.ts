@@ -1,10 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, it } from "vitest";
 import type { AgentPageSpec } from "@theodolite/core";
-import {
-  agentPageFromUnknown,
-  multiLayerMapSpecFromUnknown,
-} from "./agentPage";
+import { agentPageFromUnknown } from "./agentPage";
+import { multiLayerMapSpecFromUnknown } from "./layerSpec";
 
 const samplePoint = {
   type: "Feature",
