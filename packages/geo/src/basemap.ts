@@ -11,16 +11,17 @@ const EXTERNAL_URLS: Readonly<Record<"osm" | "osm-hot", string>> = {
 
 /**
  * The XYZ tile-URL template for a basemap, or `undefined` when there is none
- * to render (`"none"`). A {@link FirstPartyBasemap} resolves to its own
- * same-origin `url`; the built-in `osm`/`osm-hot` resolve to their external
- * templates.
+ * to render as an XYZ raster layer (`"none"`, or a first-party `vector-style`
+ * basemap which is drawn from a MapLibre style, not an XYZ template). A
+ * `raster-xyz` {@link FirstPartyBasemap} resolves to its own same-origin `url`;
+ * the built-in `osm`/`osm-hot` resolve to their external templates.
  */
 export function xyzUrlForBasemap(id: BasemapId): string | undefined {
   if (id === "none") {
     return undefined;
   }
   if (isFirstPartyBasemap(id)) {
-    return id.url;
+    return id.kind === "raster-xyz" ? id.url : undefined;
   }
   return EXTERNAL_URLS[id];
 }

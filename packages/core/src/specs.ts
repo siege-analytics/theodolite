@@ -130,19 +130,33 @@ export interface MultiLayerMapSpec {
  * whose policy forbids calling any external tile server/CDN (privacy /
  * self-hosted posture): it supplies its own tile endpoint.
  *
- * The `url` MUST be same-origin -- a root-relative template such as
- * `"/basemap/{z}/{x}/{y}.png"`. An absolute or protocol-relative URL
- * (`https://...`, `//...`) is rejected by `basemapFromUnknown` and by the
- * renderer, so this option cannot become a back-door to the very external
- * hosts it exists to avoid. Brand styling is the host's concern: it serves a
- * brand-styled raster tileset at that same-origin endpoint.
+ * Two host-served shapes, both SAME-ORIGIN:
+ *  - `raster-xyz`: a brand-styled raster XYZ tileset at a root-relative `url`
+ *    template, e.g. `"/basemap/{z}/{x}/{y}.png"`.
+ *  - `vector-style`: a root-relative `styleUrl` pointing at a MapLibre/Mapbox
+ *    GL style document (`style.json`) the host serves; the renderer draws it as
+ *    a vector tile layer. The style's OWN internal tile/glyph URLs are the
+ *    host's concern (it authors the style.json); this type only guarantees the
+ *    STYLE ENTRY URL is same-origin.
+ *
+ * The same-origin `url`/`styleUrl` guard is the load-bearing invariant: an
+ * absolute or protocol-relative value (`https://...`, `//...`) is rejected by
+ * `basemapFromUnknown` and the renderer, so this option cannot become a
+ * back-door to the very external hosts it exists to avoid.
  */
-export interface FirstPartyBasemap {
-  readonly kind: "raster-xyz";
-  /** Same-origin XYZ tile template, e.g. `"/basemap/{z}/{x}/{y}.png"`. */
-  readonly url: string;
-  readonly attribution?: string;
-}
+export type FirstPartyBasemap =
+  | {
+      readonly kind: "raster-xyz";
+      /** Same-origin XYZ tile template, e.g. `"/basemap/{z}/{x}/{y}.png"`. */
+      readonly url: string;
+      readonly attribution?: string;
+    }
+  | {
+      readonly kind: "vector-style";
+      /** Same-origin MapLibre style document, e.g. `"/static/basemap/style.json"`. */
+      readonly styleUrl: string;
+      readonly attribution?: string;
+    };
 
 /**
  * The built-in external tilesets (`osm`/`osm-hot`), no basemap (`none`), or a

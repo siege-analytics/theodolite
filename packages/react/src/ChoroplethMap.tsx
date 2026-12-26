@@ -19,7 +19,7 @@ import {
 } from "@theodolite/geo";
 import { interpolateBlues } from "d3-scale-chromatic";
 import GeoJSON from "ol/format/GeoJSON";
-import type TileLayer from "ol/layer/Tile";
+import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
 import OlMap from "ol/Map";
 import Overlay from "ol/Overlay";
@@ -141,7 +141,7 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<OlMap | null>(null);
   const vectorRef = useRef<VectorLayer<VectorSource> | null>(null);
-  const tileRef = useRef<TileLayer | null>(null);
+  const tileRef = useRef<BaseLayer | null>(null);
   const selectedRef = useRef(selectedGeoid);
   const onSelectRef = useRef(onSelect);
   selectedRef.current = selectedGeoid;
