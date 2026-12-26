@@ -1,0 +1,303 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/** Serializable query / panel / dashboard specs. Not SQL. */
+
+import type { GeometryKind, TemporalWindowRef } from "./contract";
+
+export type Combinator = "and" | "or";
+
+export type QueryOperator =
+  "=" | "!=" | "in" | "notIn" | ">" | ">=" | "<" | "<=" | "between";
+
+export interface QueryRule {
+  readonly field: string;
+  readonly operator: QueryOperator;
+  readonly value: string | number | boolean | ReadonlyArray<string | number>;
+}
+
+export interface QueryGroup {
+  readonly combinator: Combinator;
+  readonly rules: ReadonlyArray<QueryRule | QueryGroup>;
+}
+
+export interface QuerySelect {
+  readonly field: string;
+  readonly agg: string;
+  readonly as: string;
+}
+
+export interface QueryGeography {
+  readonly level: string;
+  readonly vintage: string;
+  readonly extent?: readonly string[];
+}
+
+export interface QueryOrder {
+  readonly field: string;
+  readonly direction: "asc" | "desc";
+}
+
+export interface QuerySpec {
+  readonly select: readonly QuerySelect[];
+  readonly where?: QueryGroup;
+  readonly geography: QueryGeography;
+  readonly grain: readonly string[];
+  readonly order?: readonly QueryOrder[];
+  readonly limit?: number;
+}
+
+export type PanelKind =
+  | "table"
+  | "map"
+  | "chart"
+  | "line"
+  | "rose"
+  | "scatter"
+  | "sankey"
+  | "topN"
+  | "timeline"
+  | "layers";
+
+/** The geometry a vector-overlay layer draws as. */
+export type LayerKind = "point" | "line" | "polygon";
+
+/**
+ * Presentational style for one vector-overlay layer. Every field is optional;
+ * the renderer fills neutral per-{@link LayerKind} defaults (see
+ * `resolveLayerStyle` in `@theodolite/geo`). Colours are any CSS colour string
+ * (hex / `rgb()` / `rgba()`).
+ */
+export interface LayerStyle {
+  /** Fill colour (polygons, and the point marker's disc). */
+  readonly fill?: string;
+  /** Stroke/outline colour (lines, polygon outlines, point marker rings). */
+  readonly stroke?: string;
+  /** Stroke width in px. */
+  readonly strokeWidth?: number;
+  /** Draw the stroke dashed (e.g. a trade-area/catchment outline). */
+  readonly dashed?: boolean;
+  /** Marker radius in px for `kind: "point"`. */
+  readonly pointRadius?: number;
+}
+
+/**
+ * One styled vector layer in a {@link MultiLayerMapSpec}. Its `geojson` is
+ * supplied INLINE by the host (e.g. the storeminder portal's `store_geo`
+ * payload) and is deliberately DECOUPLED from {@link QuerySpec}: store geometry
+ * (a pin, a catchment polygon, a building footprint) is not an aggregated
+ * geoid->value metric, so it does not flow through the `/theodolite/v0`
+ * query/registry contract. The spec layer treats `geojson` as opaque; the
+ * renderer reads it with OpenLayers' GeoJSON format (a GeoJSON
+ * `FeatureCollection`, `Feature`, or bare geometry object).
+ */
+export interface LayerSpec {
+  readonly id: string;
+  /** Human label shown in the layer toggle + categorical legend. */
+  readonly label: string;
+  readonly kind: LayerKind;
+  /** Inline GeoJSON (FeatureCollection | Feature | Geometry), host-fed. */
+  readonly geojson: unknown;
+  readonly style?: LayerStyle;
+  /** Initial visibility; defaults to `true`. */
+  readonly visible?: boolean;
+  /** Override the legend swatch colour; else derived from `style`. */
+  readonly legendSwatch?: string;
+  /**
+   * Honest legend note shown when the layer has no renderable features (e.g.
+   * "no trade area derived yet"), instead of silently omitting the layer.
+   */
+  readonly emptyNote?: string;
+  /** Per-layer map attribution (e.g. ODbL for an OSM building footprint). */
+  readonly attribution?: string;
+}
+
+/**
+ * A multi-layer vector overlay (the `"layers"` panel kind): N host-fed styled
+ * GeoJSON layers drawn over a basemap, with a per-layer toggle and a
+ * CATEGORICAL legend (one swatch per layer, plus honest empty notes). Distinct
+ * from the choropleth `"map"` panel, which colours a single geoid-joined
+ * dataset by value.
+ */
+export interface MultiLayerMapSpec {
+  readonly layers: readonly LayerSpec[];
+  readonly basemap?: BasemapId;
+  /** Projection code; defaults to the renderer's equal-area default. */
+  readonly projectionCode?: string;
+}
+
+/**
+ * A same-origin ("first-party") basemap the embedding host serves itself,
+ * instead of one of the built-in external OSM tilesets. This exists for a host
+ * whose policy forbids calling any external tile server/CDN (privacy /
+ * self-hosted posture): it supplies its own tile endpoint.
+ *
+ * The `url` MUST be same-origin -- a root-relative template such as
+ * `"/basemap/{z}/{x}/{y}.png"`. An absolute or protocol-relative URL
+ * (`https://...`, `//...`) is rejected by `basemapFromUnknown` and by the
+ * renderer, so this option cannot become a back-door to the very external
+ * hosts it exists to avoid. Brand styling is the host's concern: it serves a
+ * brand-styled raster tileset at that same-origin endpoint.
+ */
+export interface FirstPartyBasemap {
+  readonly kind: "raster-xyz";
+  /** Same-origin XYZ tile template, e.g. `"/basemap/{z}/{x}/{y}.png"`. */
+  readonly url: string;
+  readonly attribution?: string;
+}
+
+/**
+ * The built-in external tilesets (`osm`/`osm-hot`), no basemap (`none`), or a
+ * host-supplied same-origin {@link FirstPartyBasemap}. The string members are
+ * the only ones offered by the workbench UI (`isBasemapId`); the first-party
+ * object is config-/capabilities-injected (see `basemapFromUnknown`).
+ */
+export type BasemapId = "osm" | "osm-hot" | "none" | FirstPartyBasemap;
+
+export interface MapViewSpec {
+  readonly basemap: BasemapId;
+  readonly zoom?: number;
+  readonly minZoom?: number;
+  readonly maxZoom?: number;
+  readonly measureKey?: string | undefined;
+}
+
+export interface PanelLayout {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+export interface DatasetSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly query: QuerySpec;
+}
+
+export interface PanelSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly kind: PanelKind;
+  readonly datasetId: string;
+  readonly overlayDatasetId?: string;
+  readonly mapView?: MapViewSpec;
+  readonly layout?: PanelLayout;
+  readonly scatter?: {
+    readonly xKey?: string | undefined;
+    readonly yKey?: string | undefined;
+  };
+  /**
+   * The vector-overlay layers for a `kind: "layers"` panel. A plain optional
+   * field gated by `kind` at the renderer level -- the same convention
+   * `mapView`/`scatter` already follow -- not a discriminated union.
+   */
+  readonly layers?: MultiLayerMapSpec;
+}
+
+export interface DatasetRelation {
+  readonly leftDatasetId: string;
+  readonly rightDatasetId: string;
+  readonly on: "geoid";
+}
+
+export interface DashboardFilter {
+  readonly id: string;
+  readonly field: string;
+  readonly operator: QueryOperator;
+  readonly value: QueryRule["value"];
+}
+
+export interface DashboardSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly datasets: readonly DatasetSpec[];
+  readonly panels: readonly PanelSpec[];
+  readonly relations?: readonly DatasetRelation[];
+  readonly filters?: readonly DashboardFilter[];
+}
+
+/**
+ * Config shape for a curated, read-only "Agent page" (see
+ * docs/design/m23-agent-page.md): one subject entity, a map stage,
+ * and N named facet panels rendered as `topN` lists. Distinct from the
+ * free-form `DashboardSpec` grid -- no per-panel layout, no add/remove/
+ * reposition affordance -- so it can back a visitor-facing page rather than
+ * the analyst `QueryWorkbench` editor.
+ */
+export interface AgentEntityRef {
+  readonly geoid: string;
+  readonly name?: string;
+  // "candidate" | "committee" | "vendor" | "person" -- kept a free string,
+  // NOT an enum: the per-entity facet vocabulary belongs to the host, not
+  // this composition to hardcode.
+  readonly kind?: string;
+}
+
+/**
+ * `kind` defaults to `"topN"` when absent -- every pre-existing facet spec
+ * (no `kind` field) keeps rendering identically.
+ * `datasetId` is required only for `"topN"` (or absent);
+ * `"timeline"` facets carry `temporalRef` instead -- their data does not
+ * come from `AgentPageSpec.datasets` at all, the same distinction
+ * `DataSourceClientLike.temporalWindow()` draws from `query()`. Flat
+ * optional fields, not a discriminated union, matching `PanelSpec`'s own established convention (`scatter`/
+ * `mapView` are also plain optional fields gated by `kind` at the validator
+ * level, not by the type system).
+ */
+export interface AgentFacetSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly kind?: "topN" | "timeline";
+  // References an id in AgentPageSpec.datasets. Required when kind is
+  // "topN" or absent.
+  readonly datasetId?: string;
+  // Required when kind is "timeline".
+  readonly temporalRef?: TemporalWindowRef;
+}
+
+export interface AgentMapSpec {
+  // References an id in AgentPageSpec.datasets.
+  readonly datasetId: string;
+  readonly basemap?: BasemapId;
+  readonly measureKey?: string;
+}
+
+export interface AgentPageSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly entity: AgentEntityRef;
+  readonly geography: QueryGeography;
+  readonly geometryKind?: GeometryKind;
+  readonly datasets: readonly DatasetSpec[];
+  /**
+   * The choropleth map stage. OPTIONAL: a page may omit it (and `facets`) and
+   * carry only a vector-overlay {@link layers} stage -- an "overlay-only"
+   * curated map (store geometry over a basemap) with no geoid->value
+   * choropleth. When `map` IS present the choropleth path is unchanged: it
+   * requires `datasets` and a resolvable `map.datasetId`.
+   */
+  readonly map?: AgentMapSpec;
+  /**
+   * Facet panels (top-N / timeline). OPTIONAL and may be absent/empty on an
+   * overlay-only page (which has no datasets to facet).
+   */
+  readonly facets?: readonly AgentFacetSpec[];
+  /**
+   * A vector-overlay stage: N host-fed, individually-styled GeoJSON layers
+   * (store pin, trade-area/catchment polygon, competitor points, building
+   * footprint) drawn over a basemap -- the same `"layers"` panel a
+   * `DashboardSpec` carries, see {@link MultiLayerMapSpec}.
+   *
+   * It may be drawn ALONGSIDE the choropleth `map`, OR it may be the page's
+   * SOLE stage (an overlay-only page with no `map`/`facets`/`datasets`) -- the
+   * composition the storeminder Portal "market analytical map" needs while its
+   * demographics choropleth is still a fast-follow. Either way it stays a
+   * curated, read-only surface, NOT the `QueryWorkbench` analyst editor.
+   *
+   * Its layer geometry is host-fed inline (see {@link LayerSpec}) and is
+   * deliberately DECOUPLED from the datasets/query contract: store geometry is
+   * not an aggregated geoid->value metric, so it never flows through
+   * `/query`. A malformed `layers` block is dropped; if it was the page's only
+   * stage the page is rejected, otherwise the choropleth still renders.
+   */
+  readonly layers?: MultiLayerMapSpec;
+}
