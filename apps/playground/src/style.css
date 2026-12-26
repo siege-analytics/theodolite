@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+body {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  margin: 1.5rem;
+  color: #1a1a1a;
+}
+
+.controls {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+
+table {
+  border-collapse: collapse;
+  margin-top: 0.75rem;
+}
+
+th,
+td {
+  border: 1px solid #ccc;
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+}
+
+.choropleth {
+  width: 100%;
+  height: 360px;
+  margin-top: 1rem;
+  border: 1px solid #ccc;
+  background: #d4e0d0;
+}
+
+.choropleth .ol-attribution {
+  font-size: 0.7rem;
+}
+
+.legend {
+  font-size: 0.85rem;
+  color: #444;
+}
+
+.legend-ramp {
+  display: inline-flex;
+  margin: 0 0.4rem;
+  vertical-align: middle;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.75rem;
+}
+
+.map-hover {
+  padding: 0.15rem 0.4rem;
+  background: #111;
+  color: #fff;
+  font-size: 0.75rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.hint {
+  font-size: 0.75rem;
+  color: #666;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 28px;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.tile {
+  min-width: 0;
+  border: 1px solid #ccc;
+  padding: 0.35rem;
+  overflow: auto;
+}
+
+.tile-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+
+.tile-bar select,
+.tile-bar button {
+  font-size: 0.8rem;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.chart {
+  width: 100%;
+  height: 360px;
+  border: 1px solid #ccc;
+}
+
+tr.selected td {
+  background: #e8f0ff;
+}
+
+tr {
+  cursor: pointer;
+}
+
+p[role="alert"] {
+  color: #8b1a1a;
+}
+
+.spec {
+  margin-top: 1.5rem;
+}
+
+.spec textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+}
+
+.skip-notes {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  font-size: 0.85rem;
+  color: #8b1a1a;
+}
+
+.playground-views {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.playground-views button.active {
+  font-weight: 700;
+  border-bottom: 2px solid #1a4b8b;
+}
+
+/* Read-only Agent-page composition (docs/design/m23-agent-page.md). */
+.agent-page-header h2 {
+  margin-bottom: 0.2rem;
+}
+
+.agent-page-entity {
+  margin: 0 0 1rem;
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.agent-page-entity-kind {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #fff;
+  background: #1a4b8b;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+}
+
+.agent-page-entity-name {
+  font-weight: 600;
+}
+
+.agent-page-map {
+  width: 100%;
+  height: 360px;
+  border: 1px solid #ccc;
+  margin-bottom: 1rem;
+}
+
+.agent-page-facets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.agent-page-facet {
+  border: 1px solid #ccc;
+  padding: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.agent-page-facet h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+/* topN panel (docs/design/m22-topn-panel.md), unstyled before M23. */
+.topn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.topn-list li {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.15rem 0.25rem;
+  cursor: pointer;
+}
+
+.topn-list li.selected {
+  background: #e8f0ff;
+}
+
+.topn-rank {
+  width: 1.5rem;
+  color: #666;
+  text-align: right;
+}
+
+.topn-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topn-value {
+  font-variant-numeric: tabular-nums;
+}

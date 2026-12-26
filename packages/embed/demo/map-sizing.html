@@ -1,0 +1,189 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Map-sizing proof harness for the blank-map fix (storeminder #4277/#4276 + #4278).
+
+  jsdom (vitest) cannot mount OpenLayers or do layout, so mapSizing.test.tsx can
+  only assert the CSS cascade. This page is the REAL-browser proof: it mounts
+  <theodolite-vector-overlay> the way the two storeminder hosts do and lets a
+  real engine lay it out, so you can read the actual OL canvas height.
+
+    - Portal host: #sm-ta-ol at height:360px (matches _store_trade_area_map_ol.html).
+    - Market host: a 560px box replicating the AgentPage DOM
+      (.agent-page > header + .agent-page-map placeholder + .agent-page-overlay
+       > overlay + .agent-page-facets) — the market map's drawn layer IS a
+      VectorOverlayMap inside .agent-page-overlay, so this exercises the exact
+      selectors theodolite-embed.css sizes, without the /query backend.
+
+  Which bundle to load is `?src=<url>` (default ../dist/theodolite-embed.js), so
+  the same page proves RED on the pre-fix bundle and GREEN on the fixed one.
+
+  window.__mapProbe() returns, per host, the measured OL canvas/viewport height
+  (> 0 only when the map actually drew) and the drawn feature count.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Theodolite map-sizing proof</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+      .label {
+        padding: 6px 10px;
+        background: #1a2d7a;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="label">Portal trade-area host (#sm-ta-ol, 360px)</div>
+    <div style="margin: 10px">
+      <div
+        id="sm-ta-ol"
+        style="
+          height: 360px;
+          border: 1px solid #ccc;
+          border-radius: 12px;
+          overflow: hidden;
+          position: relative;
+        "
+      ></div>
+    </div>
+
+    <div class="label">Market analytical map host (AgentPage chain, 560px)</div>
+    <div style="margin: 10px">
+      <div
+        style="
+          border: 1px solid #ccc;
+          border-radius: 12px;
+          overflow: hidden;
+          height: 560px;
+          position: relative;
+        "
+      >
+        <div class="agent-page" style="width: 100%">
+          <header class="agent-page-header">
+            <h2 style="margin: 8px 10px">Market map</h2>
+          </header>
+          <div class="agent-page-map">
+            <p style="margin: 8px 10px">Area demographics map coming soon.</p>
+          </div>
+          <div class="agent-page-overlay" id="market-overlay-slot"></div>
+          <div class="agent-page-facets"></div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      let src =
+        new URL(location.href).searchParams.get("src") ||
+        "../dist/theodolite-embed.js";
+      // A bare filename is not a valid module specifier for dynamic import();
+      // treat a plain `?src=foo.js` as relative to this page.
+      if (!/^(\.|\/|https?:)/.test(src)) src = "./" + src;
+      // Sample multi-layer, inline GeoJSON (basemap:none) — a store pin + a
+      // trade-area catchment polygon around Austin, TX (EPSG:4326 in, 5070 out).
+      const pin = {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-97.743, 30.267] },
+        properties: { name: "Store" },
+      };
+      const catchment = {
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [-97.8, 30.2],
+              [-97.68, 30.2],
+              [-97.68, 30.33],
+              [-97.8, 30.33],
+              [-97.8, 30.2],
+            ],
+          ],
+        },
+        properties: { name: "Trade area" },
+      };
+      const spec = {
+        basemap: "none",
+        projectionCode: "EPSG:5070",
+        layers: [
+          { id: "pin", label: "Store", kind: "point", geojson: pin },
+          {
+            id: "catchment",
+            label: "Trade area",
+            kind: "polygon",
+            geojson: catchment,
+          },
+        ],
+      };
+
+      function overlayEl() {
+        const el = document.createElement("theodolite-vector-overlay");
+        el.setAttribute("overlay-spec", JSON.stringify(spec));
+        el.style.display = "block";
+        el.style.width = "100%";
+        el.style.height = "100%";
+        return el;
+      }
+
+      await import(src);
+      await customElements.whenDefined("theodolite-vector-overlay");
+      document.getElementById("sm-ta-ol").appendChild(overlayEl());
+      document.getElementById("market-overlay-slot").appendChild(overlayEl());
+
+      // Measure each host's OL canvas/viewport after layout settles.
+      window.__mapProbe = function () {
+        function measure(hostId) {
+          const host = document.getElementById(hostId);
+          const leaf = host.querySelector(".vector-overlay-map");
+          const viewport = host.querySelector(".ol-viewport");
+          const canvas = host.querySelector("canvas");
+          // Count non-transparent pixels to prove the layers actually drew
+          // (a sized-but-blank canvas would be all-transparent).
+          let drawnPixels = null;
+          if (canvas) {
+            try {
+              const ctx = canvas.getContext("2d");
+              const { data } = ctx.getImageData(
+                0,
+                0,
+                canvas.width,
+                canvas.height,
+              );
+              let n = 0;
+              for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) n++;
+              drawnPixels = n;
+            } catch (e) {
+              drawnPixels = "err:" + e.message;
+            }
+          }
+          return {
+            leafHeight: leaf
+              ? Math.round(leaf.getBoundingClientRect().height)
+              : null,
+            viewportHeight: viewport
+              ? Math.round(viewport.getBoundingClientRect().height)
+              : null,
+            canvasHeight: canvas ? canvas.height : null,
+            canvasCssHeight: canvas
+              ? Math.round(canvas.getBoundingClientRect().height)
+              : null,
+            hasCanvas: !!canvas,
+            drawnPixels,
+          };
+        }
+        return JSON.stringify({
+          src,
+          portal: measure("sm-ta-ol"),
+          market: measure("market-overlay-slot"),
+        });
+      };
+      window.__mapReady = true;
+    </script>
+  </body>
+</html>
