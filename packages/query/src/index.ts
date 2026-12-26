@@ -27,7 +27,10 @@ export {
   withRestrictedWhereOmitted,
   type BuilderField,
 } from "./spec";
-export { agentPageFromUnknown } from "./agentPage";
+export {
+  agentPageFromUnknown,
+  multiLayerMapSpecFromUnknown,
+} from "./agentPage";
 export {
   applyDashboardFilters,
   fieldsOnQuery,

@@ -8,6 +8,17 @@ export {
   type LegendClass,
 } from "./classes";
 export {
+  initialLayerVisibility,
+  layerRenderState,
+  resolveLayerStyle,
+  swatchColorForLayer,
+  toggleLayerVisibility,
+  vectorOverlayLegendModel,
+  type LayerRenderState,
+  type OverlayLegendRow,
+  type ResolvedLayerStyle,
+} from "./overlay";
+export {
   extentOf,
   firstMeasureKey,
   hoverLabel,

@@ -54,7 +54,75 @@ export type PanelKind =
   | "scatter"
   | "sankey"
   | "topN"
-  | "timeline";
+  | "timeline"
+  | "layers";
+
+/** The geometry a vector-overlay layer draws as. */
+export type LayerKind = "point" | "line" | "polygon";
+
+/**
+ * Presentational style for one vector-overlay layer. Every field is optional;
+ * the renderer fills neutral per-{@link LayerKind} defaults (see
+ * `resolveLayerStyle` in `@theodolite/geo`). Colours are any CSS colour string
+ * (hex / `rgb()` / `rgba()`).
+ */
+export interface LayerStyle {
+  /** Fill colour (polygons, and the point marker's disc). */
+  readonly fill?: string;
+  /** Stroke/outline colour (lines, polygon outlines, point marker rings). */
+  readonly stroke?: string;
+  /** Stroke width in px. */
+  readonly strokeWidth?: number;
+  /** Draw the stroke dashed (e.g. a trade-area/catchment outline). */
+  readonly dashed?: boolean;
+  /** Marker radius in px for `kind: "point"`. */
+  readonly pointRadius?: number;
+}
+
+/**
+ * One styled vector layer in a {@link MultiLayerMapSpec}. Its `geojson` is
+ * supplied INLINE by the host (e.g. the storeminder portal's `store_geo`
+ * payload) and is deliberately DECOUPLED from {@link QuerySpec}: store geometry
+ * (a pin, a catchment polygon, a building footprint) is not an aggregated
+ * geoid->value metric, so it does not flow through the `/theodolite/v0`
+ * query/registry contract. The spec layer treats `geojson` as opaque; the
+ * renderer reads it with OpenLayers' GeoJSON format (a GeoJSON
+ * `FeatureCollection`, `Feature`, or bare geometry object).
+ */
+export interface LayerSpec {
+  readonly id: string;
+  /** Human label shown in the layer toggle + categorical legend. */
+  readonly label: string;
+  readonly kind: LayerKind;
+  /** Inline GeoJSON (FeatureCollection | Feature | Geometry), host-fed. */
+  readonly geojson: unknown;
+  readonly style?: LayerStyle;
+  /** Initial visibility; defaults to `true`. */
+  readonly visible?: boolean;
+  /** Override the legend swatch colour; else derived from `style`. */
+  readonly legendSwatch?: string;
+  /**
+   * Honest legend note shown when the layer has no renderable features (e.g.
+   * "no trade area derived yet"), instead of silently omitting the layer.
+   */
+  readonly emptyNote?: string;
+  /** Per-layer map attribution (e.g. ODbL for an OSM building footprint). */
+  readonly attribution?: string;
+}
+
+/**
+ * A multi-layer vector overlay (the `"layers"` panel kind): N host-fed styled
+ * GeoJSON layers drawn over a basemap, with a per-layer toggle and a
+ * CATEGORICAL legend (one swatch per layer, plus honest empty notes). Distinct
+ * from the choropleth `"map"` panel, which colours a single geoid-joined
+ * dataset by value.
+ */
+export interface MultiLayerMapSpec {
+  readonly layers: readonly LayerSpec[];
+  readonly basemap?: BasemapId;
+  /** Projection code; defaults to the renderer's equal-area default. */
+  readonly projectionCode?: string;
+}
 
 /**
  * A same-origin ("first-party") basemap the embedding host serves itself,
@@ -117,6 +185,12 @@ export interface PanelSpec {
     readonly xKey?: string | undefined;
     readonly yKey?: string | undefined;
   };
+  /**
+   * The vector-overlay layers for a `kind: "layers"` panel. A plain optional
+   * field gated by `kind` at the renderer level -- the same convention
+   * `mapView`/`scatter` already follow -- not a discriminated union.
+   */
+  readonly layers?: MultiLayerMapSpec;
 }
 
 export interface DatasetRelation {
@@ -196,4 +270,20 @@ export interface AgentPageSpec {
   readonly datasets: readonly DatasetSpec[];
   readonly map: AgentMapSpec;
   readonly facets: readonly AgentFacetSpec[];
+  /**
+   * An optional vector-overlay stage drawn ALONGSIDE the choropleth `map`
+   * (the same `"layers"` panel a `DashboardSpec` carries, see
+   * {@link MultiLayerMapSpec}). It lets a curated, read-only Agent page
+   * combine a value-coloured choropleth with N host-fed styled GeoJSON
+   * layers (a store pin, a trade-area/catchment polygon, competitor points,
+   * a building footprint) WITHOUT the `QueryWorkbench` analyst editor chrome
+   * -- the composition the storeminder Portal "market analytical map" needs.
+   *
+   * Its layer geometry is host-fed inline (see {@link LayerSpec}) and is
+   * deliberately DECOUPLED from the datasets/query contract: store geometry is
+   * not an aggregated geoid->value metric, so it never flows through
+   * `/query`. A malformed `layers` block is dropped (the page still renders
+   * its choropleth) rather than rejecting the whole page.
+   */
+  readonly layers?: MultiLayerMapSpec;
 }
