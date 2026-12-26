@@ -20,6 +20,7 @@ import {
   withRestrictedFieldsOmitted,
 } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
+import { VectorOverlayMap } from "./VectorOverlayMap";
 import { ResultTimelineChart } from "./ResultTimelineChart";
 import { ResultTopNPanel } from "./ResultTopNPanel";
 import { settleKeyed, withoutKey } from "./settled";
@@ -503,6 +504,15 @@ export function AgentPage({
           <p>Loading map...</p>
         )}
       </div>
+      {spec.layers ? (
+        <div className="agent-page-overlay">
+          <VectorOverlayMap
+            layers={spec.layers.layers}
+            basemap={spec.layers.basemap ?? spec.map.basemap ?? "none"}
+            projectionCode={spec.layers.projectionCode ?? projectionCode}
+          />
+        </div>
+      ) : null}
       <div className="agent-page-facets">
         {spec.facets.map((facet) => {
           if (facet.kind === "timeline") {
