@@ -30,4 +30,11 @@ export default tseslint.config(
       "@typescript-eslint/consistent-type-imports": "error",
     },
   },
+  {
+    // The map-render e2e static server (#45) is a plain Node ESM module.
+    files: ["packages/embed/e2e/**/*.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", URL: "readonly" },
+    },
+  },
 );
