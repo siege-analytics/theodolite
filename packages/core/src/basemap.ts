@@ -22,13 +22,24 @@ export function isFirstPartyBasemap(
     return false;
   }
   const record = value as Record<string, unknown>;
-  return (
-    record["kind"] === "raster-xyz" &&
-    typeof record["url"] === "string" &&
-    isSameOriginTileUrl(record["url"]) &&
-    (record["attribution"] === undefined ||
-      typeof record["attribution"] === "string")
-  );
+  const attributionOk =
+    record["attribution"] === undefined ||
+    typeof record["attribution"] === "string";
+  if (record["kind"] === "raster-xyz") {
+    return (
+      typeof record["url"] === "string" &&
+      isSameOriginTileUrl(record["url"]) &&
+      attributionOk
+    );
+  }
+  if (record["kind"] === "vector-style") {
+    return (
+      typeof record["styleUrl"] === "string" &&
+      isSameOriginTileUrl(record["styleUrl"]) &&
+      attributionOk
+    );
+  }
+  return false;
 }
 
 /**
@@ -45,6 +56,15 @@ export function basemapFromUnknown(value: unknown): BasemapId | undefined {
     return value;
   }
   if (isFirstPartyBasemap(value)) {
+    if (value.kind === "vector-style") {
+      return {
+        kind: "vector-style",
+        styleUrl: value.styleUrl,
+        ...(value.attribution !== undefined
+          ? { attribution: value.attribution }
+          : {}),
+      };
+    }
     return {
       kind: "raster-xyz",
       url: value.url,
