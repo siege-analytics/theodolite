@@ -2,6 +2,8 @@
 import { describe, expect, it } from "vitest";
 import type {
   Capabilities,
+  MapViewSpec,
+  PanelSpec,
   QueryGroup,
   QueryResponse,
   QuerySelect,
@@ -629,6 +631,112 @@ describe("dashboardSnapshot", () => {
         panels: [],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
+  // Compile-time half: adding or removing a field on PanelSpec / MapViewSpec
+  // breaks these `satisfies` checks until the key list is updated, which forces
+  // the author to the round-trip assertions below -- so a new spec field cannot
+  // be silently dropped by panelSpecFromUnknown / dashboardFromUnknown the way
+  // the `"layers"` field was in #31.
+  const PANEL_SPEC_KEYS = {
+    id: true,
+    title: true,
+    kind: true,
+    datasetId: true,
+    overlayDatasetId: true,
+    mapView: true,
+    layout: true,
+    scatter: true,
+    layers: true,
+  } satisfies Record<keyof PanelSpec, true>;
+
+  const MAP_VIEW_KEYS = {
+    basemap: true,
+    zoom: true,
+    minZoom: true,
+    maxZoom: true,
+    measureKey: true,
+  } satisfies Record<keyof MapViewSpec, true>;
+
+  // A panel with EVERY optional PanelSpec field populated with a valid value.
+  // panelSpecFromUnknown carries each field by presence, not by kind, so one
+  // panel exercises them all.
+  const fullPanel = {
+    id: "p",
+    title: "Everything",
+    kind: "map",
+    datasetId: "primary",
+    overlayDatasetId: "acs",
+    mapView: {
+      basemap: "osm",
+      zoom: 6,
+      minZoom: 3,
+      maxZoom: 12,
+      measureKey: "total",
+    },
+    layout: { x: 0, y: 0, w: 4, h: 3 },
+    scatter: { xKey: "income", yKey: "total" },
+    layers: {
+      basemap: "none",
+      projectionCode: "EPSG:5070",
+      layers: [
+        {
+          id: "store",
+          label: "Store",
+          kind: "point",
+          geojson: { type: "Point", coordinates: [0, 0] },
+        },
+      ],
+    },
+  };
+
+  function parseFullPanel(): PanelSpec | undefined {
+    return dashboardFromUnknown({
+      id: "playground",
+      title: "Full",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+        {
+          id: "acs",
+          title: "ACS",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [fullPanel],
+    })?.panels[0];
+  }
+
+  it("carries EVERY PanelSpec field through the untrusted dashboard-spec path", () => {
+    const panel = parseFullPanel();
+    expect(panel).toBeDefined();
+    for (const key of Object.keys(PANEL_SPEC_KEYS)) {
+      expect(panel).toHaveProperty(key);
+    }
+  });
+
+  it("carries EVERY MapViewSpec field (regression: zoom/minZoom/maxZoom were dropped)", () => {
+    const mapView = parseFullPanel()?.mapView;
+    expect(mapView).toBeDefined();
+    for (const key of Object.keys(MAP_VIEW_KEYS)) {
+      expect(mapView).toHaveProperty(key);
+    }
+    expect(mapView?.zoom).toBe(6);
+    expect(mapView?.minZoom).toBe(3);
+    expect(mapView?.maxZoom).toBe(12);
   });
 });
 

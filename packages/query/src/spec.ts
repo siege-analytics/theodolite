@@ -747,8 +747,20 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
     const mapRecord = mapViewValue as Record<string, unknown>;
     const basemap = basemapFromUnknown(mapRecord["basemap"]);
     if (basemap !== undefined) {
+      // zoom/minZoom/maxZoom are finite numbers consumed by ChoroplethMap
+      // (view.setZoom etc.). They are carried here so an untrusted
+      // dashboard-spec can set the initial view, not only an in-process typed
+      // DashboardSpec -- the same drift class as #31 (arch-review #41).
+      const finiteNumber = (v: unknown): number | undefined =>
+        typeof v === "number" && Number.isFinite(v) ? v : undefined;
+      const zoom = finiteNumber(mapRecord["zoom"]);
+      const minZoom = finiteNumber(mapRecord["minZoom"]);
+      const maxZoom = finiteNumber(mapRecord["maxZoom"]);
       mapView = {
         basemap,
+        ...(zoom !== undefined ? { zoom } : {}),
+        ...(minZoom !== undefined ? { minZoom } : {}),
+        ...(maxZoom !== undefined ? { maxZoom } : {}),
         ...(typeof mapRecord["measureKey"] === "string"
           ? { measureKey: mapRecord["measureKey"] }
           : {}),
