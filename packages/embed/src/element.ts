@@ -2,6 +2,7 @@
 import type {
   AgentPageSpec,
   DashboardSpec,
+  DataSourceClientLike,
   MultiLayerMapSpec,
 } from "@theodolite/core";
 import {
@@ -10,6 +11,7 @@ import {
   multiLayerMapSpecFromUnknown,
 } from "@theodolite/query";
 import { mount, mountVectorOverlay } from "./mount";
+import type { DataSourceClientFactory } from "./mount";
 
 export const THEODOLITE_DASHBOARD_TAG = "theodolite-dashboard";
 export const THEODOLITE_VECTOR_OVERLAY_TAG = "theodolite-vector-overlay";
@@ -90,6 +92,19 @@ export function defineTheodoliteDashboard(): void {
        */
       authToken: string | undefined;
 
+      /**
+       * Per-element data-source client injection, set as JS PROPERTIES before
+       * the element connects. Lets two `<theodolite-dashboard>` elements on one
+       * page talk to DIFFERENT backends/adapters instead of being forced to
+       * share the module-global factory (`setDataSourceClientFactory`). An
+       * injected `client` is used as-is; otherwise `createClient` builds one;
+       * otherwise the module-global default applies (precedence matches
+       * `mount()`'s `resolveClient`). Both default to undefined, so an element
+       * that sets neither behaves exactly as before.
+       */
+      client: DataSourceClientLike | undefined;
+      createClient: DataSourceClientFactory | undefined;
+
       connectedCallback(): void {
         const dataSourceUrl = this.getAttribute("data-source-url");
         if (!dataSourceUrl) {
@@ -110,6 +125,8 @@ export function defineTheodoliteDashboard(): void {
           dashboardSpec,
           agentPageSpec,
           authToken,
+          ...(this.client ? { client: this.client } : {}),
+          ...(this.createClient ? { createClient: this.createClient } : {}),
         });
       }
 
