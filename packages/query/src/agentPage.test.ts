@@ -84,7 +84,7 @@ describe("agentPageFromUnknown", () => {
       { id: "ghost", title: "Nowhere", datasetId: "does-not-exist" },
     ];
     const page = agentPageFromUnknown(input);
-    expect(page?.facets.map((facet) => facet.id)).toEqual(["geo"]);
+    expect(page?.facets?.map((facet) => facet.id)).toEqual(["geo"]);
   });
 
   it("returns undefined when the map dataset does not resolve", () => {
@@ -100,7 +100,7 @@ describe("agentPageFromUnknown", () => {
       basemap: { kind: "raster-xyz", url: "/basemap/{z}/{x}/{y}.png" },
     };
     const spec = agentPageFromUnknown(input) as AgentPageSpec;
-    expect(spec.map.basemap).toEqual({
+    expect(spec.map?.basemap).toEqual({
       kind: "raster-xyz",
       url: "/basemap/{z}/{x}/{y}.png",
     });
@@ -116,8 +116,8 @@ describe("agentPageFromUnknown", () => {
       },
     };
     const spec = agentPageFromUnknown(input) as AgentPageSpec;
-    expect(spec.map.datasetId).toBe("map");
-    expect(spec.map.basemap).toBeUndefined();
+    expect(spec.map?.datasetId).toBe("map");
+    expect(spec.map?.basemap).toBeUndefined();
   });
 
   it("returns undefined when no facet survives referential-integrity checks", () => {
@@ -227,7 +227,7 @@ describe("agentPageFromUnknown", () => {
         },
       ];
       const page = agentPageFromUnknown(input);
-      expect(page?.facets[0]?.temporalRef).toEqual({
+      expect(page?.facets?.[0]?.temporalRef).toEqual({
         date: "2026-01-15",
         windowPreDays: 0,
         windowPostDays: 180,
@@ -247,7 +247,7 @@ describe("agentPageFromUnknown", () => {
         { id: "geo", title: "Geographies", datasetId: "geographies" },
       ];
       const page = agentPageFromUnknown(input);
-      expect(page?.facets.map((f) => f.id)).toEqual(["geo"]);
+      expect(page?.facets?.map((f) => f.id)).toEqual(["geo"]);
     });
 
     it("drops a timeline facet entirely missing temporalRef", () => {
@@ -257,7 +257,7 @@ describe("agentPageFromUnknown", () => {
         { id: "geo", title: "Geographies", datasetId: "geographies" },
       ];
       const page = agentPageFromUnknown(input);
-      expect(page?.facets.map((f) => f.id)).toEqual(["geo"]);
+      expect(page?.facets?.map((f) => f.id)).toEqual(["geo"]);
     });
 
     it("does not require datasetId to resolve for a timeline facet (no dataset reference at all)", () => {
@@ -274,7 +274,7 @@ describe("agentPageFromUnknown", () => {
       const page = agentPageFromUnknown(input);
       // datasetId is simply ignored for a timeline facet -- not validated,
       // not carried through (the normalized shape has no datasetId field).
-      expect(page?.facets[0]).toEqual({
+      expect(page?.facets?.[0]).toEqual({
         id: "events",
         title: "Event timeline",
         kind: "timeline",
@@ -377,6 +377,87 @@ describe("agentPageFromUnknown", () => {
         ],
       };
       expect(agentPageFromUnknown(input)?.layers).toBeUndefined();
+    });
+  });
+
+  describe("overlay-only page (optional map/facets)", () => {
+    function overlayOnlySpec(): Record<string, unknown> {
+      // No datasets / map / facets -- only an entity, geography and a layers
+      // stage. The shape the storeminder market map uses while its demographics
+      // choropleth is still a fast-follow.
+      return {
+        id: "market-map",
+        title: "Market analytical map",
+        entity: { geoid: "48491", name: "Store", kind: "store" },
+        geography: { level: "tract", vintage: "2022" },
+        layers: {
+          basemap: "none",
+          layers: [
+            {
+              id: "store",
+              label: "Store",
+              kind: "point",
+              geojson: samplePoint,
+            },
+            {
+              id: "trade_area",
+              label: "Trade area (arterial)",
+              kind: "polygon",
+              geojson: samplePolygon,
+            },
+          ],
+        },
+      };
+    }
+
+    it("validates with only a layers stage (no datasets, map, or facets)", () => {
+      const page = agentPageFromUnknown(overlayOnlySpec());
+      expect(page).toBeDefined();
+      expect(page?.map).toBeUndefined();
+      expect(page?.facets).toEqual([]);
+      expect(page?.datasets).toEqual([]);
+      expect(page?.layers?.layers.map((l) => l.id)).toEqual([
+        "store",
+        "trade_area",
+      ]);
+    });
+
+    it("rejects an empty page (no datasets AND no valid overlay)", () => {
+      const input = overlayOnlySpec();
+      delete input["layers"];
+      expect(agentPageFromUnknown(input)).toBeUndefined();
+    });
+
+    it("rejects an overlay-only page whose layers block is malformed", () => {
+      const input = overlayOnlySpec();
+      input["layers"] = { layers: "not-an-array" };
+      expect(agentPageFromUnknown(input)).toBeUndefined();
+    });
+
+    it("UNCHANGED: a page WITH datasets still requires a resolvable map", () => {
+      const input = baseSpec();
+      delete input["map"];
+      // datasets present but no map -> still rejected, exactly as before.
+      expect(agentPageFromUnknown(input)).toBeUndefined();
+    });
+
+    it("UNCHANGED: a page WITH datasets still requires >=1 surviving facet", () => {
+      const input = baseSpec();
+      input["facets"] = [];
+      expect(agentPageFromUnknown(input)).toBeUndefined();
+    });
+
+    it("a page with BOTH datasets and an overlay keeps the choropleth map + the overlay", () => {
+      const input = baseSpec();
+      input["layers"] = {
+        layers: [
+          { id: "store", label: "Store", kind: "point", geojson: samplePoint },
+        ],
+      };
+      const page = agentPageFromUnknown(input);
+      expect(page?.map?.datasetId).toBe("map");
+      expect(page?.facets?.length).toBe(1);
+      expect(page?.layers?.layers[0]?.id).toBe("store");
     });
   });
 

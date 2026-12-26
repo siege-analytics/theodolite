@@ -4,9 +4,10 @@ import type {
   AgentPageSpec,
   DashboardSpec,
   DataSourceClientLike,
+  MultiLayerMapSpec,
 } from "@theodolite/core";
 import { DataSourceClient } from "@theodolite/core";
-import { AgentPage, QueryWorkbench } from "@theodolite/react";
+import { AgentPage, QueryWorkbench, VectorOverlayMap } from "@theodolite/react";
 import "react-querybuilder/dist/query-builder.css";
 
 /**
@@ -69,6 +70,43 @@ export function resolveClient(options: MountOptions): DataSourceClientLike {
   }
   const factory = options.createClient ?? defaultClientFactory;
   return factory(options.dataSourceUrl, options.authToken);
+}
+
+/**
+ * Options for {@link mountVectorOverlay}: a {@link MultiLayerMapSpec} (the
+ * host-fed, inline-GeoJSON vector-overlay stage) plus an optional toggle
+ * callback. Unlike {@link MountOptions} there is NO `dataSourceUrl`/client:
+ * the overlay's geometry is supplied inline and is DECOUPLED from the `/query`
+ * contract, so this mount contacts no backend.
+ */
+export interface VectorOverlayMountOptions extends MultiLayerMapSpec {
+  readonly onToggle?: (id: string, visible: boolean) => void;
+}
+
+/**
+ * Mount a standalone {@link VectorOverlayMap} (the `"layers"` stage) into `el`
+ * from host-fed inline GeoJSON layers — the lightweight path a host like the
+ * storeminder Portal trade-area map needs, with no AgentPage/QueryWorkbench
+ * chrome and no data-source backend. Returns an unmount function.
+ */
+export function mountVectorOverlay(
+  el: HTMLElement,
+  options: VectorOverlayMountOptions,
+): () => void {
+  const root = createRoot(el);
+  root.render(
+    <VectorOverlayMap
+      layers={options.layers}
+      {...(options.basemap !== undefined ? { basemap: options.basemap } : {})}
+      {...(options.projectionCode !== undefined
+        ? { projectionCode: options.projectionCode }
+        : {})}
+      {...(options.onToggle ? { onToggle: options.onToggle } : {})}
+    />,
+  );
+  return () => {
+    root.unmount();
+  };
 }
 
 export function mount(el: HTMLElement, options: MountOptions): () => void {
