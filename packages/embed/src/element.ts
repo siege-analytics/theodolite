@@ -80,15 +80,26 @@ export function defineTheodoliteDashboard(): void {
   customElements.define(
     THEODOLITE_DASHBOARD_TAG,
     class TheodoliteDashboard extends HTMLElement {
+      // A2 (#40): the attributes re-read on every (re)render, so a host that
+      // swaps one after mount gets fresh content instead of a silently-stale
+      // first render. The `authToken`/`client`/`createClient` PROPERTIES are not
+      // attributes and are not observed — they are read at (re)mount time, so
+      // set them before connect (or change an observed attribute to force a
+      // re-render).
+      static get observedAttributes(): readonly string[] {
+        return ["data-source-url", "dashboard-spec", "auth-token"];
+      }
+
       #unmount: (() => void) | undefined;
+      #connected = false;
 
       /**
        * Bearer token for the data source, set as a JS PROPERTY
        * (`el.authToken = "..."`) rather than an attribute, so the secret never
        * lives in the serialized DOM. This is the RECOMMENDED channel; it is
-       * preferred over the `auth-token` attribute when both are present. Set it
-       * before the element connects (there is no attribute/property observer
-       * that re-mounts on change). See the `auth-token` note below.
+       * preferred over the `auth-token` attribute when both are present. Read at
+       * each (re)mount; as a property it has no change observer, so set it
+       * before the element connects. See the `auth-token` note below.
        */
       authToken: string | undefined;
 
@@ -106,6 +117,33 @@ export function defineTheodoliteDashboard(): void {
       createClient: DataSourceClientFactory | undefined;
 
       connectedCallback(): void {
+        this.#connected = true;
+        this.#render();
+      }
+
+      // Re-mount when an observed attribute changes AFTER connect. Guarded on
+      // `#connected`: the initial attribute-upgrade callbacks fire BEFORE
+      // connectedCallback, so this skips them (connectedCallback does the first
+      // mount) — no early mount, no double mount. A change while detached is
+      // ignored and picked up by connectedCallback's re-render on reattach.
+      attributeChangedCallback(): void {
+        if (this.#connected) {
+          this.#render();
+        }
+      }
+
+      disconnectedCallback(): void {
+        this.#connected = false;
+        this.#unmount?.();
+        this.#unmount = undefined;
+      }
+
+      #render(): void {
+        // Tear down any prior mount FIRST, so a re-render never stacks two React
+        // roots / OL maps, and so clearing `data-source-url` blanks the element
+        // rather than leaving stale content.
+        this.#unmount?.();
+        this.#unmount = undefined;
         const dataSourceUrl = this.getAttribute("data-source-url");
         if (!dataSourceUrl) {
           return;
@@ -129,10 +167,6 @@ export function defineTheodoliteDashboard(): void {
           ...(this.createClient ? { createClient: this.createClient } : {}),
         });
       }
-
-      disconnectedCallback(): void {
-        this.#unmount?.();
-      }
     },
   );
 }
@@ -144,9 +178,38 @@ export function defineTheodoliteVectorOverlay(): void {
   customElements.define(
     THEODOLITE_VECTOR_OVERLAY_TAG,
     class TheodoliteVectorOverlay extends HTMLElement {
+      // A2 (#40): `overlay-spec` re-reads on change, so a host that swaps the
+      // host-fed layers after mount sees them instead of a stale first render.
+      static get observedAttributes(): readonly string[] {
+        return ["overlay-spec"];
+      }
+
       #unmount: (() => void) | undefined;
+      #connected = false;
 
       connectedCallback(): void {
+        this.#connected = true;
+        this.#render();
+      }
+
+      // See <theodolite-dashboard>: `#connected` skips the pre-connect initial
+      // attribute-upgrade callbacks and ignores detached changes.
+      attributeChangedCallback(): void {
+        if (this.#connected) {
+          this.#render();
+        }
+      }
+
+      disconnectedCallback(): void {
+        this.#connected = false;
+        this.#unmount?.();
+        this.#unmount = undefined;
+      }
+
+      #render(): void {
+        // Tear down any prior mount first (no stacked OL maps on re-render).
+        this.#unmount?.();
+        this.#unmount = undefined;
         // Host-fed inline layers only — no data-source-url, no backend. A
         // malformed/empty `overlay-spec` draws nothing (degrade), not an error.
         const spec = overlaySpecFromRawJson(this.getAttribute("overlay-spec"));
@@ -154,10 +217,6 @@ export function defineTheodoliteVectorOverlay(): void {
           return;
         }
         this.#unmount = mountVectorOverlay(this, spec);
-      }
-
-      disconnectedCallback(): void {
-        this.#unmount?.();
       }
     },
   );
