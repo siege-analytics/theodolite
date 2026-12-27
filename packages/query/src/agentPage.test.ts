@@ -17,6 +17,7 @@ const MULTI_LAYER_MAP_KEYS = {
   layers: true,
   basemap: true,
   basemapOptions: true,
+  catchmentOptions: true,
   projectionCode: true,
 } satisfies Record<keyof MultiLayerMapSpec, true>;
 const LAYER_SPEC_KEYS = {
@@ -401,6 +402,53 @@ describe("agentPageFromUnknown", () => {
         kind: "raster-xyz",
         url: "/static/basemap/national/{z}/{x}/{y}.png",
       });
+    });
+
+    it("carries catchmentOptions (the #59-C catchment selector), dropping ones that reference an absent layer", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "ring",
+            label: "Point radius",
+            kind: "polygon",
+            geojson: samplePolygon,
+          },
+          {
+            id: "arterial",
+            label: "Arterial",
+            kind: "line",
+            geojson: samplePoint,
+          },
+        ],
+        catchmentOptions: [
+          { label: "Point radius", layerId: "ring" },
+          { label: "Fronting arterial", layerId: "arterial" },
+          // Dropped: references a layer id that does not exist, and a label-less entry.
+          { label: "Drive-time", layerId: "no-such-layer" },
+          { layerId: "ring" },
+        ],
+      }) as MultiLayerMapSpec;
+      expect(spec.catchmentOptions).toEqual([
+        { label: "Point radius", layerId: "ring" },
+        { label: "Fronting arterial", layerId: "arterial" },
+      ]);
+    });
+
+    it("works for a SINGLE catchment option (honest 1-of-1, no stacking)", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "ring",
+            label: "Point radius",
+            kind: "polygon",
+            geojson: samplePolygon,
+          },
+        ],
+        catchmentOptions: [{ label: "Point radius", layerId: "ring" }],
+      }) as MultiLayerMapSpec;
+      expect(spec.catchmentOptions).toEqual([
+        { label: "Point radius", layerId: "ring" },
+      ]);
     });
 
     it("omits basemapOptions entirely when none are valid (falls back to single basemap)", () => {

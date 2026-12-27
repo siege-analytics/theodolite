@@ -134,6 +134,19 @@ export interface BasemapOption {
   readonly basemap: BasemapId;
 }
 
+/**
+ * One selectable catchment (trade-area) model in the overlay's catchment
+ * switcher (#59-C): a human `label` (e.g. "Point radius", "Fronting arterial",
+ * "Drive-time") + the `layerId` of the overlay {@link LayerSpec} that draws it.
+ * The options are MUTUALLY EXCLUSIVE — picking one shows its layer and hides the
+ * others', so the map never stacks two trade-area models at once. See
+ * {@link MultiLayerMapSpec.catchmentOptions}.
+ */
+export interface CatchmentOption {
+  readonly label: string;
+  readonly layerId: string;
+}
+
 export interface MultiLayerMapSpec {
   readonly layers: readonly LayerSpec[];
   readonly basemap?: BasemapId;
@@ -147,6 +160,15 @@ export interface MultiLayerMapSpec {
    * Absent → the single `basemap` renders with no switcher (today's behaviour).
    */
   readonly basemapOptions?: readonly BasemapOption[];
+  /**
+   * A user-selectable set of MUTUALLY-EXCLUSIVE catchment (trade-area) models
+   * (#59-C), each referencing an overlay layer by id. When present the overlay
+   * renders a catchment switcher; exactly one option's layer is visible at a
+   * time (the first initially), the others hidden — so two trade-area models
+   * never stack. Works for 1..N (a single catchment shows one honest option).
+   * Options referencing an absent layer id are dropped.
+   */
+  readonly catchmentOptions?: readonly CatchmentOption[];
   /** Projection code; defaults to the renderer's equal-area default. */
   readonly projectionCode?: string;
 }
