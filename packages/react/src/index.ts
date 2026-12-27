@@ -6,6 +6,7 @@ export { ResultBarChart } from "./ResultBarChart";
 export { ResultLineChart } from "./ResultLineChart";
 export { ResultRoseChart } from "./ResultRoseChart";
 export { ResultScatterChart } from "./ResultScatterChart";
+export { ResultSparkline } from "./ResultSparkline";
 export { ResultTable } from "./ResultTable";
 export { ResultTopNPanel } from "./ResultTopNPanel";
 export { VectorOverlayMap } from "./VectorOverlayMap";
