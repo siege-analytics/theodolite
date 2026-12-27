@@ -229,6 +229,14 @@ export interface MapViewSpec {
    * ramp. Absent → ordinary single-measure choropleth.
    */
   readonly measure2?: string | undefined;
+  /**
+   * Optional map CENTER as `[longitude, latitude]` in EPSG:4326 (lon first,
+   * matching GeoJSON axis order). Carried so a shareable map view (#82) can
+   * restore WHERE the map is centred, alongside `zoom`. Absent → the renderer
+   * keeps its default fit-to-extent behaviour (unchanged). A host that captures
+   * the live pan position supplies it; a curated spec may hard-code it.
+   */
+  readonly center?: readonly [number, number];
 }
 
 export interface PanelLayout {
