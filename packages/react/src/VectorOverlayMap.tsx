@@ -1,6 +1,11 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { BasemapId, LayerSpec } from "@theodolite/core";
+import type {
+  BasemapId,
+  BasemapOption,
+  CatchmentOption,
+  LayerSpec,
+} from "@theodolite/core";
 import {
   ensureEqualArea,
   initialLayerVisibility,
@@ -98,14 +103,47 @@ function vectorLayerFor(
   return vector;
 }
 
+/**
+ * Apply the mutually-exclusive catchment selection to a visibility map: exactly
+ * the selected option's layer is visible among the option set, the others
+ * hidden — non-option layers are untouched. Pure; reused for the initial seed
+ * and every selector change (the live OL-visibility effect then applies it).
+ */
+function withCatchmentExclusivity(
+  vis: ReadonlyMap<string, boolean>,
+  options: readonly CatchmentOption[],
+  selectedIdx: number,
+): ReadonlyMap<string, boolean> {
+  if (options.length === 0) {
+    return vis;
+  }
+  const next = new Map(vis);
+  options.forEach((opt, i) => next.set(opt.layerId, i === selectedIdx));
+  return next;
+}
+
 export const VectorOverlayMap = memo(function VectorOverlayMap({
   layers,
   basemap = "osm",
+  basemapOptions,
+  catchmentOptions,
   projectionCode = "EPSG:5070",
   onToggle,
 }: {
   readonly layers: readonly LayerSpec[];
   readonly basemap?: BasemapId;
+  /**
+   * A selectable range of base layers (#59-C). >= 1 entry renders a basemap
+   * switcher and drives the active base from it (the first option initially);
+   * absent → the single `basemap` with no switcher.
+   */
+  readonly basemapOptions?: readonly BasemapOption[];
+  /**
+   * Mutually-exclusive catchment (trade-area) models (#59-C); >= 2 entries
+   * render a catchment switcher. Exactly one option's layer is visible (first
+   * initially); non-option layers unaffected.
+   */
+  readonly catchmentOptions?: readonly CatchmentOption[];
   readonly projectionCode?: string;
   /** Notified after a layer's visibility is toggled. */
   readonly onToggle?: (id: string, visible: boolean) => void;
@@ -114,8 +152,29 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   const mapRef = useRef<OlMap | null>(null);
   const layerRefs = useRef<Map<string, VectorLayer<VectorSource>>>(new Map());
 
+  // Basemap switcher (#59-C): when options are supplied the active base is the
+  // selected option (first initially); re-seed if the option set changes. With
+  // no options, the single `basemap` prop is used and no control renders.
+  const baseOptions = basemapOptions ?? [];
+  const [baseIdx, setBaseIdx] = useState(0);
+  const baseOptionsKey = baseOptions.map((o) => o.label).join("\u0000");
+  useEffect(() => {
+    setBaseIdx(0);
+  }, [baseOptionsKey]);
+  const activeBasemap =
+    baseOptions.length > 0
+      ? (baseOptions[Math.min(baseIdx, baseOptions.length - 1)]?.basemap ??
+        basemap)
+      : basemap;
+
+  // Catchment switcher (#59-C): a mutually-exclusive trade-area-model selector.
+  const catchOptions = catchmentOptions ?? [];
+  const catchOptionsKey = catchOptions.map((o) => o.layerId).join("\u0000");
+  const [catchIdx, setCatchIdx] = useState(0);
+
   const [visibility, setVisibility] = useState<ReadonlyMap<string, boolean>>(
-    () => initialLayerVisibility(layers),
+    () =>
+      withCatchmentExclusivity(initialLayerVisibility(layers), catchOptions, 0),
   );
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
@@ -123,8 +182,11 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   // Re-seed toggle state when the layer SET changes (ids added/removed).
   const layerIdsKey = layers.map((l) => l.id).join("\u0000");
   useEffect(() => {
-    setVisibility(initialLayerVisibility(layers));
-  }, [layerIdsKey, layers]);
+    setCatchIdx(0);
+    setVisibility(
+      withCatchmentExclusivity(initialLayerVisibility(layers), catchOptions, 0),
+    );
+  }, [layerIdsKey, layers, catchOptionsKey]);
 
   const legend = useMemo(() => vectorOverlayLegendModel(layers), [layers]);
 
@@ -141,7 +203,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
     if (!projection) {
       return;
     }
-    const tile = basemapTileLayer(basemap);
+    const tile = basemapTileLayer(activeBasemap);
     const built = new Map<string, VectorLayer<VectorSource>>();
     const vectorLayers: VectorLayer<VectorSource>[] = [];
     for (const layer of layers) {
@@ -210,7 +272,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       mapRef.current = null;
       layerRefs.current = new Map();
     };
-  }, [layerIdsKey, basemap, projectionCode, layers]);
+  }, [layerIdsKey, activeBasemap, projectionCode, layers]);
 
   // Apply visibility changes to the live OL layers without re-mounting.
   useEffect(() => {
@@ -230,6 +292,48 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   return (
     <section className="vector-overlay">
       <div ref={hostRef} className="vector-overlay-map" />
+      {baseOptions.length > 1 ? (
+        <label
+          className="basemap-switcher"
+          style={{ display: "block", margin: "6px 0", fontSize: 13 }}
+        >
+          <span style={{ marginRight: 6 }}>Base map</span>
+          <select
+            value={Math.min(baseIdx, baseOptions.length - 1)}
+            onChange={(event) => setBaseIdx(Number(event.target.value))}
+          >
+            {baseOptions.map((option, index) => (
+              <option key={option.label} value={index}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {catchOptions.length > 1 ? (
+        <label
+          className="catchment-switcher"
+          style={{ display: "block", margin: "6px 0", fontSize: 13 }}
+        >
+          <span style={{ marginRight: 6 }}>Trade area</span>
+          <select
+            value={Math.min(catchIdx, catchOptions.length - 1)}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              setCatchIdx(next);
+              setVisibility((current) =>
+                withCatchmentExclusivity(current, catchOptions, next),
+              );
+            }}
+          >
+            {catchOptions.map((option, index) => (
+              <option key={option.layerId} value={index}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
       <OverlayLegend
         rows={legend}
         visibility={visibility}

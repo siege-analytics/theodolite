@@ -1,8 +1,38 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, it } from "vitest";
-import type { AgentPageSpec } from "@theodolite/core";
+import type {
+  AgentPageSpec,
+  LayerSpec,
+  MultiLayerMapSpec,
+} from "@theodolite/core";
 import { agentPageFromUnknown } from "./agentPage";
 import { multiLayerMapSpecFromUnknown } from "./layerSpec";
+
+// #41-style drift guard extended to the overlay specs: these key maps fail to
+// COMPILE if a field is added to / removed from MultiLayerMapSpec or LayerSpec
+// without updating them — the prompt to also wire it through
+// multiLayerMapSpecFromUnknown / layerSpecFromUnknown (the untrusted-path
+// validators) so a new field is not silently dropped (the #31 class).
+const MULTI_LAYER_MAP_KEYS = {
+  layers: true,
+  basemap: true,
+  basemapOptions: true,
+  catchmentOptions: true,
+  projectionCode: true,
+} satisfies Record<keyof MultiLayerMapSpec, true>;
+const LAYER_SPEC_KEYS = {
+  id: true,
+  label: true,
+  kind: true,
+  geojson: true,
+  style: true,
+  visible: true,
+  legendSwatch: true,
+  emptyNote: true,
+  attribution: true,
+} satisfies Record<keyof LayerSpec, true>;
+void MULTI_LAYER_MAP_KEYS;
+void LAYER_SPEC_KEYS;
 
 const samplePoint = {
   type: "Feature",
@@ -331,6 +361,108 @@ describe("agentPageFromUnknown", () => {
       expect(page?.layers?.layers[1]?.attribution).toBe(
         "StoreMinder Huff model",
       );
+    });
+
+    it("carries basemapOptions (the #59-C switcher set), keeping only same-origin options", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [{ id: "a", label: "A", kind: "point", geojson: samplePoint }],
+        basemapOptions: [
+          {
+            label: "Streets",
+            basemap: {
+              kind: "vector-style",
+              styleUrl: "/static/basemap/style.json",
+            },
+          },
+          {
+            label: "Relief",
+            basemap: {
+              kind: "raster-xyz",
+              url: "/static/basemap/national/{z}/{x}/{y}.png",
+            },
+          },
+          { label: "None", basemap: "none" },
+          // Dropped: an EXTERNAL-host basemap (first-party /map rule) + a label-less entry.
+          {
+            label: "Satellite",
+            basemap: {
+              kind: "raster-xyz",
+              url: "https://tiles.example.com/{z}/{x}/{y}.png",
+            },
+          },
+          { basemap: "osm" },
+        ],
+      }) as MultiLayerMapSpec;
+      expect(spec.basemapOptions?.map((o) => o.label)).toEqual([
+        "Streets",
+        "Relief",
+        "None",
+      ]);
+      expect(spec.basemapOptions?.[1]?.basemap).toEqual({
+        kind: "raster-xyz",
+        url: "/static/basemap/national/{z}/{x}/{y}.png",
+      });
+    });
+
+    it("carries catchmentOptions (the #59-C catchment selector), dropping ones that reference an absent layer", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "ring",
+            label: "Point radius",
+            kind: "polygon",
+            geojson: samplePolygon,
+          },
+          {
+            id: "arterial",
+            label: "Arterial",
+            kind: "line",
+            geojson: samplePoint,
+          },
+        ],
+        catchmentOptions: [
+          { label: "Point radius", layerId: "ring" },
+          { label: "Fronting arterial", layerId: "arterial" },
+          // Dropped: references a layer id that does not exist, and a label-less entry.
+          { label: "Drive-time", layerId: "no-such-layer" },
+          { layerId: "ring" },
+        ],
+      }) as MultiLayerMapSpec;
+      expect(spec.catchmentOptions).toEqual([
+        { label: "Point radius", layerId: "ring" },
+        { label: "Fronting arterial", layerId: "arterial" },
+      ]);
+    });
+
+    it("works for a SINGLE catchment option (honest 1-of-1, no stacking)", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [
+          {
+            id: "ring",
+            label: "Point radius",
+            kind: "polygon",
+            geojson: samplePolygon,
+          },
+        ],
+        catchmentOptions: [{ label: "Point radius", layerId: "ring" }],
+      }) as MultiLayerMapSpec;
+      expect(spec.catchmentOptions).toEqual([
+        { label: "Point radius", layerId: "ring" },
+      ]);
+    });
+
+    it("omits basemapOptions entirely when none are valid (falls back to single basemap)", () => {
+      const spec = multiLayerMapSpecFromUnknown({
+        layers: [{ id: "a", label: "A", kind: "point", geojson: samplePoint }],
+        basemap: "none",
+        basemapOptions: [
+          { basemap: "osm" },
+          "nope",
+          { label: "x", basemap: "bad" },
+        ],
+      }) as MultiLayerMapSpec;
+      expect(spec.basemapOptions).toBeUndefined();
+      expect(spec.basemap).toBe("none");
     });
 
     it("renders the page WITHOUT an overlay when layers is absent (choropleth-only path unchanged)", () => {

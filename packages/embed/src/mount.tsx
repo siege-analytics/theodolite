@@ -102,6 +102,12 @@ export function mountVectorOverlay(
     <VectorOverlayMap
       layers={options.layers}
       {...(options.basemap !== undefined ? { basemap: options.basemap } : {})}
+      {...(options.basemapOptions !== undefined
+        ? { basemapOptions: options.basemapOptions }
+        : {})}
+      {...(options.catchmentOptions !== undefined
+        ? { catchmentOptions: options.catchmentOptions }
+        : {})}
       {...(options.projectionCode !== undefined
         ? { projectionCode: options.projectionCode }
         : {})}

@@ -15,6 +15,7 @@ export {
   THEODOLITE_DASHBOARD_TAG,
   THEODOLITE_VECTOR_OVERLAY_TAG,
 } from "./element";
+export { EMBED_VERSION, THEODOLITE_EMBED_VERSION_MARKER } from "./version";
 
 import {
   defineTheodoliteDashboard,

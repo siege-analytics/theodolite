@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type {
+  BasemapOption,
+  CatchmentOption,
   LayerKind,
   LayerSpec,
   LayerStyle,
@@ -157,11 +159,78 @@ export function multiLayerMapSpecFromUnknown(
     return undefined;
   }
   const basemap = basemapFromUnknown(record["basemap"]);
+  const basemapOptions = basemapOptionsFromUnknown(record["basemapOptions"]);
+  const catchmentOptions = catchmentOptionsFromUnknown(
+    record["catchmentOptions"],
+    layers,
+  );
   return {
     layers,
     ...(basemap !== undefined ? { basemap } : {}),
+    ...(basemapOptions ? { basemapOptions } : {}),
+    ...(catchmentOptions ? { catchmentOptions } : {}),
     ...(typeof record["projectionCode"] === "string"
       ? { projectionCode: record["projectionCode"] }
       : {}),
   };
+}
+
+/**
+ * Validate the optional {@link MultiLayerMapSpec.catchmentOptions} switcher set:
+ * each entry needs a string `label` and a `layerId` that REFERENCES one of the
+ * surviving overlay `layers` (an option pointing at an absent layer could never
+ * be shown, so it is DROPPED). `undefined` when nothing valid survives, so the
+ * key is omitted and the overlay renders with no catchment switcher.
+ */
+function catchmentOptionsFromUnknown(
+  value: unknown,
+  layers: readonly LayerSpec[],
+): readonly CatchmentOption[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const layerIds = new Set(layers.map((l) => l.id));
+  const out: CatchmentOption[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    if (
+      typeof record["label"] === "string" &&
+      typeof record["layerId"] === "string" &&
+      layerIds.has(record["layerId"])
+    ) {
+      out.push({ label: record["label"], layerId: record["layerId"] });
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+/**
+ * Validate the optional {@link MultiLayerMapSpec.basemapOptions} switcher set:
+ * each entry needs a string `label` and a `basemap` that survives the shared
+ * `basemapFromUnknown` guard (so every option is a same-origin BasemapId — the
+ * first-party `/map` rule holds through the untrusted path too). Invalid
+ * entries are DROPPED; `undefined` when nothing valid survives, so the key is
+ * omitted and the overlay falls back to the single `basemap`.
+ */
+function basemapOptionsFromUnknown(
+  value: unknown,
+): readonly BasemapOption[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const out: BasemapOption[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const basemap = basemapFromUnknown(record["basemap"]);
+    if (typeof record["label"] === "string" && basemap !== undefined) {
+      out.push({ label: record["label"], basemap });
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }

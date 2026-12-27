@@ -9,7 +9,14 @@ import { isBasemapId, measureKeys } from "@theodolite/geo";
 import { defaultLayoutForIndex, shiftLayout } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultBarChart } from "./ResultBarChart";
+import { ResultDotPlot } from "./ResultDotPlot";
+import { ResultFacetGrid } from "./ResultFacetGrid";
+import { ResultStatusPanel } from "./ResultStatusPanel";
+import { ResultWaveTrend } from "./ResultWaveTrend";
+import { ResultHistogram } from "./ResultHistogram";
 import { ResultLineChart } from "./ResultLineChart";
+import { ResultPieChart } from "./ResultPieChart";
+import { ResultSparkline } from "./ResultSparkline";
 import { ResultRoseChart } from "./ResultRoseChart";
 import { ResultSankeyChart } from "./ResultSankeyChart";
 import { ResultScatterChart } from "./ResultScatterChart";
@@ -305,6 +312,55 @@ export function PanelTile({
       ) : null}
       {panel.kind === "line" && response ? (
         <ResultLineChart
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "sparkline" && response ? (
+        <ResultSparkline
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "pie" && response ? (
+        <ResultPieChart
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "histogram" && response ? (
+        <ResultHistogram
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "dotPlot" && response ? (
+        <ResultDotPlot
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "facetGrid" && response ? (
+        <ResultFacetGrid
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "statusPanel" && response ? (
+        <ResultStatusPanel
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "waveTrend" && response ? (
+        <ResultWaveTrend
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}

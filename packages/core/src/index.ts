@@ -36,6 +36,8 @@ export type {
   AgentMapSpec,
   AgentPageSpec,
   BasemapId,
+  BasemapOption,
+  CatchmentOption,
   Combinator,
   DashboardFilter,
   DashboardSpec,

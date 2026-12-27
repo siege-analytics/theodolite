@@ -34,9 +34,22 @@ test.describe("OL render gate — maps draw in the storeminder host shapes (#45)
       await page.evaluate(() =>
         (window as unknown as { __mapProbe: () => string }).__mapProbe(),
       ),
-    ) as { portal: HostProbe; market: HostProbe };
+    ) as {
+      portal: HostProbe;
+      market: HostProbe;
+      hostProbeOverlayHeight: number | null;
+    };
 
     expect(errors, `no page errors: ${errors.join(" | ")}`).toEqual([]);
+
+    // A8 containment (#40): our scoped sizing rules must NOT reach a host-page
+    // element that reuses our class names outside any theodolite-* element. The
+    // host-probe `.agent-page-overlay` must stay content-sized, never the 320px
+    // flex floor our rule imposes inside the embed — proving the rules don't leak.
+    expect(
+      probe.hostProbeOverlayHeight ?? 0,
+      "A8: scoped rules do not size a host-page .agent-page-overlay",
+    ).toBeLessThan(320);
 
     for (const host of ["portal", "market"] as const) {
       const m = probe[host];

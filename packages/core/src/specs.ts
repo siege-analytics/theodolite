@@ -55,7 +55,14 @@ export type PanelKind =
   | "sankey"
   | "topN"
   | "timeline"
-  | "layers";
+  | "layers"
+  | "sparkline"
+  | "pie"
+  | "histogram"
+  | "dotPlot"
+  | "facetGrid"
+  | "statusPanel"
+  | "waveTrend";
 
 /** The geometry a vector-overlay layer draws as. */
 export type LayerKind = "point" | "line" | "polygon";
@@ -117,9 +124,51 @@ export interface LayerSpec {
  * from the choropleth `"map"` panel, which colours a single geoid-joined
  * dataset by value.
  */
+/**
+ * One selectable base layer in the overlay's basemap switcher: a human `label`
+ * (FirstPartyBasemap objects carry no name of their own) + the `basemap` it
+ * selects. See {@link MultiLayerMapSpec.basemapOptions}.
+ */
+export interface BasemapOption {
+  readonly label: string;
+  readonly basemap: BasemapId;
+}
+
+/**
+ * One selectable catchment (trade-area) model in the overlay's catchment
+ * switcher (#59-C): a human `label` (e.g. "Point radius", "Fronting arterial",
+ * "Drive-time") + the `layerId` of the overlay {@link LayerSpec} that draws it.
+ * The options are MUTUALLY EXCLUSIVE — picking one shows its layer and hides the
+ * others', so the map never stacks two trade-area models at once. See
+ * {@link MultiLayerMapSpec.catchmentOptions}.
+ */
+export interface CatchmentOption {
+  readonly label: string;
+  readonly layerId: string;
+}
+
 export interface MultiLayerMapSpec {
   readonly layers: readonly LayerSpec[];
   readonly basemap?: BasemapId;
+  /**
+   * A user-selectable RANGE of base layers (the store-page layer-control
+   * panel's base-layer toggle, #59-C). When present (>= 2 entries) the overlay
+   * renders a basemap switcher; the first option is the initial base. Each
+   * option's `basemap` is a same-origin {@link BasemapId} like every other
+   * basemap here — the first-party `/map` rule still holds; a commercial/
+   * external option is only ever added once policy allows it (none here).
+   * Absent → the single `basemap` renders with no switcher (today's behaviour).
+   */
+  readonly basemapOptions?: readonly BasemapOption[];
+  /**
+   * A user-selectable set of MUTUALLY-EXCLUSIVE catchment (trade-area) models
+   * (#59-C), each referencing an overlay layer by id. When present the overlay
+   * renders a catchment switcher; exactly one option's layer is visible at a
+   * time (the first initially), the others hidden — so two trade-area models
+   * never stack. Works for 1..N (a single catchment shows one honest option).
+   * Options referencing an absent layer id are dropped.
+   */
+  readonly catchmentOptions?: readonly CatchmentOption[];
   /** Projection code; defaults to the renderer's equal-area default. */
   readonly projectionCode?: string;
 }

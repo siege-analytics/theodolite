@@ -43,14 +43,18 @@ function attachEmbedCss(): void {
   document.head.appendChild(tag);
 }
 
-/** Portal trade-area: `#sm-ta-ol`(360px) > element(100%) > section.vector-overlay > div.vector-overlay-map. */
+/** Portal trade-area: `#sm-ta-ol`(360px) > theodolite-vector-overlay(100%) >
+ * section.vector-overlay > div.vector-overlay-map. The component tree mounts
+ * INTO the custom element, so the A8-scoped rules are keyed on that tag — the
+ * chain is rooted under a real `theodolite-vector-overlay`, as in production. */
 function buildPortalChain(): { section: Element; map: Element } {
   const host = document.createElement("div");
   host.style.height = "360px";
   host.innerHTML =
-    '<div style="height:100%"><section class="vector-overlay">' +
+    '<theodolite-vector-overlay style="display:block;height:100%">' +
+    '<section class="vector-overlay">' +
     '<div class="vector-overlay-map"></div>' +
-    '<div class="overlay-legend"></div></section></div>';
+    '<div class="overlay-legend"></div></section></theodolite-vector-overlay>';
   document.body.appendChild(host);
   return {
     section: host.querySelector(".vector-overlay")!,
@@ -66,13 +70,16 @@ function buildMarketChain(): {
 } {
   const box = document.createElement("div");
   box.style.height = "560px";
+  // AgentPage renders `.agent-page` INSIDE <theodolite-dashboard> in production,
+  // so the A8-scoped rules match; the chain is rooted under that tag here too.
   box.innerHTML =
+    '<theodolite-dashboard style="display:block;height:100%">' +
     '<div class="agent-page">' +
     '<header class="agent-page-header"><h2>t</h2></header>' +
     '<div class="agent-page-map"><p>placeholder</p></div>' +
     '<div class="agent-page-overlay"><section class="vector-overlay">' +
     '<div class="vector-overlay-map"></div></section></div>' +
-    '<div class="agent-page-facets"></div></div>';
+    '<div class="agent-page-facets"></div></div></theodolite-dashboard>';
   document.body.appendChild(box);
   return {
     page: box.querySelector(".agent-page")!,

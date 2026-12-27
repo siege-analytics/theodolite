@@ -79,17 +79,27 @@ jobs:
     permissions:
       contents: write
     steps:
+      # Checked out only for packages/embed/package.json (the semver source of
+      # truth read below); the bundle itself comes from the build artifact.
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: theodolite-embed-dist
           path: dist
-      - name: Determine release tag
+      - name: Determine release tag and version
         id: tag
-        run: echo "tag=embed-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          echo "tag=embed-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          # The embed's semver (A9) — immutable identity stays embed-<sha>, but
+          # the Release carries the version so embed-<sha> <-> vX.Y.Z is recorded.
+          version="$(node -p "require('./packages/embed/package.json').version")"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
       - name: Publish embed bundle as a GitHub Release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           set -euo pipefail
           gh release create "$TAG" \
@@ -97,5 +107,5 @@ jobs:
             dist/theodolite-embed.js.map \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "theodolite-embed $TAG" \
-            --notes "Automated embed bundle build from ${{ github.sha }}."
+            --title "theodolite-embed $TAG (v$VERSION)" \
+            --notes "Automated embed bundle build from ${{ github.sha }}. @theodolite/embed v$VERSION — see packages/embed/CHANGELOG.md and docs/contract/embed-public-api-v1.md."

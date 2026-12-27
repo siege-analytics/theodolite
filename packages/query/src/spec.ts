@@ -643,7 +643,14 @@ function isPanelKind(value: string): value is PanelKind {
     value === "sankey" ||
     value === "topN" ||
     value === "timeline" ||
-    value === "layers"
+    value === "layers" ||
+    value === "sparkline" ||
+    value === "pie" ||
+    value === "histogram" ||
+    value === "dotPlot" ||
+    value === "facetGrid" ||
+    value === "statusPanel" ||
+    value === "waveTrend"
   );
 }
 
