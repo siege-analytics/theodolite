@@ -646,7 +646,8 @@ function isPanelKind(value: string): value is PanelKind {
     value === "layers" ||
     value === "sparkline" ||
     value === "pie" ||
-    value === "histogram"
+    value === "histogram" ||
+    value === "dotPlot"
   );
 }
 

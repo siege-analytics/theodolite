@@ -3,6 +3,7 @@ export { AgentPage } from "./AgentPage";
 export { ChoroplethMap } from "./ChoroplethMap";
 export { QueryWorkbench } from "./QueryWorkbench";
 export { ResultBarChart } from "./ResultBarChart";
+export { ResultDotPlot } from "./ResultDotPlot";
 export { ResultHistogram } from "./ResultHistogram";
 export { ResultLineChart } from "./ResultLineChart";
 export { ResultRoseChart } from "./ResultRoseChart";

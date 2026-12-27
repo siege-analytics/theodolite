@@ -58,7 +58,8 @@ export type PanelKind =
   | "layers"
   | "sparkline"
   | "pie"
-  | "histogram";
+  | "histogram"
+  | "dotPlot";
 
 /** The geometry a vector-overlay layer draws as. */
 export type LayerKind = "point" | "line" | "polygon";
