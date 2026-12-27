@@ -6,6 +6,7 @@ export { ResultBarChart } from "./ResultBarChart";
 export { ResultDotPlot } from "./ResultDotPlot";
 export { ResultFacetGrid } from "./ResultFacetGrid";
 export { ResultStatusPanel } from "./ResultStatusPanel";
+export { ResultWaveTrend } from "./ResultWaveTrend";
 export { ResultHistogram } from "./ResultHistogram";
 export { ResultLineChart } from "./ResultLineChart";
 export { ResultRoseChart } from "./ResultRoseChart";

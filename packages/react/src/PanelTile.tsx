@@ -12,6 +12,7 @@ import { ResultBarChart } from "./ResultBarChart";
 import { ResultDotPlot } from "./ResultDotPlot";
 import { ResultFacetGrid } from "./ResultFacetGrid";
 import { ResultStatusPanel } from "./ResultStatusPanel";
+import { ResultWaveTrend } from "./ResultWaveTrend";
 import { ResultHistogram } from "./ResultHistogram";
 import { ResultLineChart } from "./ResultLineChart";
 import { ResultPieChart } from "./ResultPieChart";
@@ -353,6 +354,13 @@ export function PanelTile({
       ) : null}
       {panel.kind === "statusPanel" && response ? (
         <ResultStatusPanel
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "waveTrend" && response ? (
+        <ResultWaveTrend
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}
