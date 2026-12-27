@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 export { barData, barOption, type BarDatum } from "./bar";
 export { lineOption } from "./line";
+export { sparklineOption } from "./sparkline";
 export { roseOption } from "./rose";
 export { sankeyOption, type SankeyLink, type SankeyNode } from "./sankey";
 export { scatterData, scatterOption, type ScatterDatum } from "./scatter";

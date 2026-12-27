@@ -379,6 +379,33 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.kind).toBe("line");
   });
 
+  it("keeps a sparkline panel kind (reachable through the untrusted dashboard path)", () => {
+    const parsed = dashboardFromUnknown({
+      id: "playground",
+      title: "Sparkline",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [
+        {
+          id: "trend",
+          title: "Revenue trend",
+          kind: "sparkline",
+          datasetId: "primary",
+        },
+      ],
+    });
+    expect(parsed?.panels[0]?.kind).toBe("sparkline");
+  });
+
   it("keeps a sankey panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",

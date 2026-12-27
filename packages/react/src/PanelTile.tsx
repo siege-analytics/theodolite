@@ -10,6 +10,7 @@ import { defaultLayoutForIndex, shiftLayout } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultBarChart } from "./ResultBarChart";
 import { ResultLineChart } from "./ResultLineChart";
+import { ResultSparkline } from "./ResultSparkline";
 import { ResultRoseChart } from "./ResultRoseChart";
 import { ResultSankeyChart } from "./ResultSankeyChart";
 import { ResultScatterChart } from "./ResultScatterChart";
@@ -305,6 +306,13 @@ export function PanelTile({
       ) : null}
       {panel.kind === "line" && response ? (
         <ResultLineChart
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "sparkline" && response ? (
+        <ResultSparkline
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}
