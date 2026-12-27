@@ -222,6 +222,13 @@ export interface MapViewSpec {
   readonly minZoom?: number;
   readonly maxZoom?: number;
   readonly measureKey?: string | undefined;
+  /**
+   * Optional SECOND measure for a bivariate choropleth (#38 Tier-3). When set
+   * (alongside `measureKey`), the map colours each geography by the (measureKey,
+   * measure2) class pair on a 3×3 bivariate matrix instead of the single-measure
+   * ramp. Absent → ordinary single-measure choropleth.
+   */
+  readonly measure2?: string | undefined;
 }
 
 export interface PanelLayout {

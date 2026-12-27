@@ -25,8 +25,13 @@ import VectorSource from "ol/source/Vector";
 import View from "ol/View";
 import "ol/ol.css";
 import { basemapTileLayer } from "./basemapTileLayer";
+import { BivariateLegend } from "./BivariateLegend";
 import { ChoroplethLegend } from "./ChoroplethLegend";
-import { CLASS_COUNT, paintStyle } from "./choroplethPaint";
+import {
+  bivariatePaintStyle,
+  CLASS_COUNT,
+  paintStyle,
+} from "./choroplethPaint";
 
 export const ChoroplethMap = memo(function ChoroplethMap({
   features,
@@ -57,6 +62,12 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   onSelectRef.current = onSelect;
 
   const measureKey = resolveMeasureKey(response, mapView.measureKey);
+  // Bivariate mode (#38 Tier-3): active only when a 2nd measure is set alongside
+  // the primary. Then the map paints by the (measureKey, measure2) 3×3 class pair
+  // and shows the 2D legend instead of the single-measure ramp.
+  const measure2 =
+    typeof mapView.measure2 === "string" ? mapView.measure2 : undefined;
+  const bivariate = Boolean(measureKey && measure2);
   const values = measureKey
     ? valuesByGeoid(response, measureKey)
     : new Map<string, number>();
@@ -160,9 +171,18 @@ export const ChoroplethMap = memo(function ChoroplethMap({
 
   useEffect(() => {
     vectorRef.current?.setStyle(
-      paintStyle(response, overlayResponse, selectedGeoid, measureKey),
+      bivariate && measureKey && measure2
+        ? bivariatePaintStyle(response, measureKey, measure2, selectedGeoid)
+        : paintStyle(response, overlayResponse, selectedGeoid, measureKey),
     );
-  }, [overlayResponse, response, selectedGeoid, measureKey]);
+  }, [
+    overlayResponse,
+    response,
+    selectedGeoid,
+    measureKey,
+    measure2,
+    bivariate,
+  ]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -191,13 +211,17 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   return (
     <section>
       <div ref={hostRef} className="choropleth" />
-      <ChoroplethLegend
-        measureKey={measureKey}
-        classes={classes}
-        overlayDomain={overlayDomain}
-        overlayTitle={overlayTitle}
-        overlayKey={overlayKey}
-      />
+      {bivariate && measureKey && measure2 ? (
+        <BivariateLegend measure1={measureKey} measure2={measure2} />
+      ) : (
+        <ChoroplethLegend
+          measureKey={measureKey}
+          classes={classes}
+          overlayDomain={overlayDomain}
+          overlayTitle={overlayTitle}
+          overlayKey={overlayKey}
+        />
+      )}
     </section>
   );
 });
