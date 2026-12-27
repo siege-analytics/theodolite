@@ -56,7 +56,8 @@ export type PanelKind =
   | "topN"
   | "timeline"
   | "layers"
-  | "sparkline";
+  | "sparkline"
+  | "pie";
 
 /** The geometry a vector-overlay layer draws as. */
 export type LayerKind = "point" | "line" | "polygon";

@@ -5,6 +5,7 @@ export { QueryWorkbench } from "./QueryWorkbench";
 export { ResultBarChart } from "./ResultBarChart";
 export { ResultLineChart } from "./ResultLineChart";
 export { ResultRoseChart } from "./ResultRoseChart";
+export { ResultPieChart } from "./ResultPieChart";
 export { ResultScatterChart } from "./ResultScatterChart";
 export { ResultSparkline } from "./ResultSparkline";
 export { ResultTable } from "./ResultTable";
