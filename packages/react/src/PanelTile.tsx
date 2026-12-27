@@ -9,6 +9,7 @@ import { isBasemapId, measureKeys } from "@theodolite/geo";
 import { defaultLayoutForIndex, shiftLayout } from "@theodolite/query";
 import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultBarChart } from "./ResultBarChart";
+import { ResultDotPlot } from "./ResultDotPlot";
 import { ResultHistogram } from "./ResultHistogram";
 import { ResultLineChart } from "./ResultLineChart";
 import { ResultPieChart } from "./ResultPieChart";
@@ -329,6 +330,13 @@ export function PanelTile({
       ) : null}
       {panel.kind === "histogram" && response ? (
         <ResultHistogram
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "dotPlot" && response ? (
+        <ResultDotPlot
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}

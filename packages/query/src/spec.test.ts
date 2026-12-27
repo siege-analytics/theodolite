@@ -460,6 +460,33 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.kind).toBe("histogram");
   });
 
+  it("keeps a dotPlot panel kind (reachable through the untrusted dashboard path)", () => {
+    const parsed = dashboardFromUnknown({
+      id: "playground",
+      title: "Dot plot",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [
+        {
+          id: "ranked",
+          title: "Ranked counties",
+          kind: "dotPlot",
+          datasetId: "primary",
+        },
+      ],
+    });
+    expect(parsed?.panels[0]?.kind).toBe("dotPlot");
+  });
+
   it("keeps a sankey panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",
