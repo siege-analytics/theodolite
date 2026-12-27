@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type {
+  BasemapOption,
   LayerKind,
   LayerSpec,
   LayerStyle,
@@ -157,11 +158,41 @@ export function multiLayerMapSpecFromUnknown(
     return undefined;
   }
   const basemap = basemapFromUnknown(record["basemap"]);
+  const basemapOptions = basemapOptionsFromUnknown(record["basemapOptions"]);
   return {
     layers,
     ...(basemap !== undefined ? { basemap } : {}),
+    ...(basemapOptions ? { basemapOptions } : {}),
     ...(typeof record["projectionCode"] === "string"
       ? { projectionCode: record["projectionCode"] }
       : {}),
   };
+}
+
+/**
+ * Validate the optional {@link MultiLayerMapSpec.basemapOptions} switcher set:
+ * each entry needs a string `label` and a `basemap` that survives the shared
+ * `basemapFromUnknown` guard (so every option is a same-origin BasemapId — the
+ * first-party `/map` rule holds through the untrusted path too). Invalid
+ * entries are DROPPED; `undefined` when nothing valid survives, so the key is
+ * omitted and the overlay falls back to the single `basemap`.
+ */
+function basemapOptionsFromUnknown(
+  value: unknown,
+): readonly BasemapOption[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const out: BasemapOption[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    const basemap = basemapFromUnknown(record["basemap"]);
+    if (typeof record["label"] === "string" && basemap !== undefined) {
+      out.push({ label: record["label"], basemap });
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }

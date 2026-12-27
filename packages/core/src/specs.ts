@@ -124,9 +124,29 @@ export interface LayerSpec {
  * from the choropleth `"map"` panel, which colours a single geoid-joined
  * dataset by value.
  */
+/**
+ * One selectable base layer in the overlay's basemap switcher: a human `label`
+ * (FirstPartyBasemap objects carry no name of their own) + the `basemap` it
+ * selects. See {@link MultiLayerMapSpec.basemapOptions}.
+ */
+export interface BasemapOption {
+  readonly label: string;
+  readonly basemap: BasemapId;
+}
+
 export interface MultiLayerMapSpec {
   readonly layers: readonly LayerSpec[];
   readonly basemap?: BasemapId;
+  /**
+   * A user-selectable RANGE of base layers (the store-page layer-control
+   * panel's base-layer toggle, #59-C). When present (>= 2 entries) the overlay
+   * renders a basemap switcher; the first option is the initial base. Each
+   * option's `basemap` is a same-origin {@link BasemapId} like every other
+   * basemap here — the first-party `/map` rule still holds; a commercial/
+   * external option is only ever added once policy allows it (none here).
+   * Absent → the single `basemap` renders with no switcher (today's behaviour).
+   */
+  readonly basemapOptions?: readonly BasemapOption[];
   /** Projection code; defaults to the renderer's equal-area default. */
   readonly projectionCode?: string;
 }
