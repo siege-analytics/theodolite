@@ -433,6 +433,33 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.kind).toBe("pie");
   });
 
+  it("keeps a histogram panel kind (reachable through the untrusted dashboard path)", () => {
+    const parsed = dashboardFromUnknown({
+      id: "playground",
+      title: "Histogram",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [
+        {
+          id: "dist",
+          title: "Distribution",
+          kind: "histogram",
+          datasetId: "primary",
+        },
+      ],
+    });
+    expect(parsed?.panels[0]?.kind).toBe("histogram");
+  });
+
   it("keeps a sankey panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",

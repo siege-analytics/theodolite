@@ -3,6 +3,7 @@ export { barData, barOption, type BarDatum } from "./bar";
 export { lineOption } from "./line";
 export { sparklineOption } from "./sparkline";
 export { pieOption } from "./pie";
+export { histogramBins, histogramOption, type HistogramBin } from "./histogram";
 export { roseOption } from "./rose";
 export { sankeyOption, type SankeyLink, type SankeyNode } from "./sankey";
 export { scatterData, scatterOption, type ScatterDatum } from "./scatter";
