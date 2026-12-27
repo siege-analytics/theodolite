@@ -650,7 +650,8 @@ function isPanelKind(value: string): value is PanelKind {
     value === "dotPlot" ||
     value === "facetGrid" ||
     value === "statusPanel" ||
-    value === "waveTrend"
+    value === "waveTrend" ||
+    value === "heatmap"
   );
 }
 

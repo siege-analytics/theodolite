@@ -6,6 +6,7 @@ export { QueryWorkbench } from "./QueryWorkbench";
 export { ResultBarChart } from "./ResultBarChart";
 export { ResultDotPlot } from "./ResultDotPlot";
 export { ResultFacetGrid } from "./ResultFacetGrid";
+export { ResultHeatmap } from "./ResultHeatmap";
 export { ResultStatusPanel } from "./ResultStatusPanel";
 export { ResultWaveTrend } from "./ResultWaveTrend";
 export { ResultHistogram } from "./ResultHistogram";
