@@ -2,7 +2,9 @@
 import type {
   AgentEntityRef,
   AgentFacetSpec,
+  AgentMapSelectorSpec,
   AgentMapSpec,
+  AgentMapViewOptionSpec,
   AgentPageSpec,
   DatasetSpec,
   GeometryKind,
@@ -75,6 +77,14 @@ export function agentPageFromUnknown(
   const datasetIds = new Set(datasets.map((dataset) => dataset.id));
 
   const map = mapFromUnknown(record["map"], datasetIds);
+  // OPTIONAL author-curated measure/dataset selector. Non-fatal: a malformed or
+  // fully-unresolvable selector is simply dropped and the page falls back to
+  // its static `map`. Each option's `map` is validated with the SAME
+  // referential-integrity gate as the page's static `map` (mapFromUnknown), so
+  // an option can only ever reference a dataset the page already curates -- it
+  // opens no new query/column surface. On an overlay-only page (no datasets)
+  // every option fails that gate, so the selector resolves to undefined.
+  const mapSelector = mapSelectorFromUnknown(record["mapSelector"], datasetIds);
 
   const facets: AgentFacetSpec[] = [];
   if (Array.isArray(record["facets"])) {
@@ -116,8 +126,62 @@ export function agentPageFromUnknown(
     ...(geometryKind ? { geometryKind } : {}),
     datasets,
     ...(map ? { map } : {}),
+    ...(mapSelector ? { mapSelector } : {}),
     facets,
     ...(layers ? { layers } : {}),
+  };
+}
+
+/**
+ * Validate the optional {@link AgentMapSelectorSpec}. Returns undefined (the
+ * selector is dropped, page falls back to its static `map`) when the value is
+ * not an object, carries no `options` array, or no option survives validation.
+ * Each option needs a string `id` + `label` and a `map` that resolves against
+ * the page's `datasetIds` via the same {@link mapFromUnknown} gate the static
+ * `map` uses -- invalid options are dropped individually. `defaultOptionId` is
+ * carried only when it names a surviving option (an unresolvable default is
+ * dropped so the renderer falls back to the first option deterministically).
+ */
+function mapSelectorFromUnknown(
+  value: unknown,
+  datasetIds: ReadonlySet<string>,
+): AgentMapSelectorSpec | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(record["options"])) {
+    return undefined;
+  }
+  const options: AgentMapViewOptionSpec[] = [];
+  for (const item of record["options"]) {
+    if (typeof item !== "object" || item === null) {
+      continue;
+    }
+    const option = item as Record<string, unknown>;
+    const optionMap = mapFromUnknown(option["map"], datasetIds);
+    if (
+      typeof option["id"] !== "string" ||
+      typeof option["label"] !== "string" ||
+      !optionMap
+    ) {
+      continue;
+    }
+    options.push({ id: option["id"], label: option["label"], map: optionMap });
+  }
+  if (options.length === 0) {
+    return undefined;
+  }
+  const optionIds = new Set(options.map((option) => option.id));
+  const defaultOptionId =
+    typeof record["defaultOptionId"] === "string" &&
+    optionIds.has(record["defaultOptionId"])
+      ? record["defaultOptionId"]
+      : undefined;
+  return {
+    options,
+    ...(typeof record["label"] === "string" ? { label: record["label"] } : {}),
+    ...(defaultOptionId !== undefined ? { defaultOptionId } : {}),
   };
 }
 
