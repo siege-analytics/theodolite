@@ -19,6 +19,7 @@ const response: QueryResponse = {
 describe("waveTrendOption", () => {
   it("is a smoothed, area-filled line keeping a value axis + measure label (NOT a chrome-less sparkline)", () => {
     const option = waveTrendOption(response) as {
+      xAxis: { type: string; name: string };
       yAxis: { type: string; name: string };
       series: Array<{
         type: string;
@@ -33,6 +34,10 @@ describe("waveTrendOption", () => {
     // Unlike the sparkline (yAxis.show === false), the wave-trend keeps a labelled value axis.
     expect(option.yAxis.type).toBe("value");
     expect(option.yAxis.name).toBe("mhi");
+    // Honesty: the x is RANKED GEOIDS, not time — the axis says so, so the wave
+    // is never misread as a time-series trend.
+    expect(option.xAxis.type).toBe("category");
+    expect(option.xAxis.name).toContain("geoids");
     expect(option.series[0]?.data.map((d) => d.value)).toEqual([100, 50]);
   });
 

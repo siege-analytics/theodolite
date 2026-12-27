@@ -29,6 +29,11 @@ export function waveTrendOption(
     grid: { left: 48, right: 16, top: 24, bottom: 24 },
     xAxis: {
       type: "category",
+      // The x is the RANKED GEOIDS, not time — labelled so the wave is never
+      // misread as a values-over-time trend (honesty condition, #38 Tier-2).
+      name: "geoids (ranked)",
+      nameLocation: "middle",
+      nameGap: 8,
       boundaryGap: false,
       axisLabel: { show: false },
       data: data.map((item) => item.name),
