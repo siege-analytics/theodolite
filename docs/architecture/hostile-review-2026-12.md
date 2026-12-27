@@ -101,10 +101,36 @@ into a real CI gate and extend it across the OL components.
 `mount.tsx:96,114` renders into the element's light DOM and imports global CSS
 (A8) — two-way style collision with the host page.
 
+**Resolution: DEFERRED (deliberate), residual LOW.** The clean fix (render into a
+Shadow DOM with the CSS injected into that root) is a MEDIUM, cross-repo refactor
+that would CUT the light-DOM cascade the `theodolite-embed.css` map-sizing fix
+(#36/#4277, guarded by the #45 OL-render gate) depends on — re-introducing the
+blank-map bug unless the sizing CSS is also moved into the shadow root AND the
+storeminder host (which sizes the outer element expecting the cascade) AND the #45
+harness (which `querySelector`s the light DOM) are all updated in lockstep. That
+trade is not justified by a LOW finding with no reported live collision. A8's
+containment (below) neutralises the only rules we author; the residual is the
+class-namespaced vendor CSS. **Revisit only if a real host collision is ever
+reported** — and then as a deliberate cross-repo effort (shadow root + sizing CSS
+moved in + storeminder host + shadow-pierce the #45 harness), never a drive-by.
+
 ## A8 — LOW / embed — Global side-effect CSS imports
 
 `import "ol/ol.css"` and `"react-querybuilder/dist/query-builder.css"` are
 module-scope side effects that leak page-wide. Ties to A7.
+
+**Resolution: CONTAINED (our CSS), residual LOW (vendor CSS).** The embed's own
+`theodolite-embed.css` rules are now scoped under the custom-element tags
+(`theodolite-dashboard .agent-page`, `theodolite-vector-overlay .vector-overlay`,
+…), so the generically-named rules we author (`.agent-page`, `.choropleth`, …) can
+no longer style a same-named element on the host page — proven by the #45 gate's
+host-probe assertion (a page-level `.agent-page-overlay` outside any theodolite-*
+element is NOT given our 320px flex floor), while both storeminder host shapes still
+draw (the light-DOM cascade is preserved — the component tree mounts into the
+custom element, so the scoped selectors still match). The remaining page-global
+injection is the VENDOR stylesheets (`ol.*`, react-querybuilder), already
+class-namespaced — left as-is and accepted as the documented LOW tail (removing it
+requires Shadow DOM = A7, deferred).
 
 ## A9 — LOW / vendoring — No semver; sha-only release contract
 
