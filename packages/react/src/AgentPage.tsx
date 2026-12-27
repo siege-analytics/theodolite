@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AgentFacetSpec,
+  AgentMapSpec,
   AgentPageSpec,
   Capabilities,
   DataSourceClientLike,
@@ -19,6 +20,7 @@ import {
   softRenderResponseKeys,
   withRestrictedFieldsOmitted,
 } from "@theodolite/query";
+import { AgentMapSelector } from "./AgentMapSelector";
 import { ChoroplethMap } from "./ChoroplethMap";
 import { VectorOverlayMap } from "./VectorOverlayMap";
 import { ResultTimelineChart } from "./ResultTimelineChart";
@@ -68,6 +70,13 @@ export function AgentPage({
   readonly spec: AgentPageSpec;
 }) {
   const [selectedGeoid, setSelectedGeoid] = useState<string | undefined>();
+  // Which curated map option the visitor has chosen (#81). Undefined until the
+  // first interaction; the active-option resolution below falls back to the
+  // spec's `defaultOptionId`, then the first option, so the choropleth is never
+  // undefined while a `mapSelector` is present. No-op when the page has none.
+  const [selectedMapOptionId, setSelectedMapOptionId] = useState<
+    string | undefined
+  >();
   const [responses, setResponses] = useState<
     Readonly<Record<string, QueryResponse>>
   >({});
@@ -183,6 +192,35 @@ export function AgentPage({
     };
   }, [client]);
 
+  // #81: resolve the active choropleth stage. With a `mapSelector`, the visitor
+  // picks among author-curated options; the active option's `map` REPLACES the
+  // static `spec.map`. Resolution is defensive -- an unknown/absent selection
+  // falls back to the spec's `defaultOptionId`, then the first option, then the
+  // static `map` -- so a hand-built spec with an empty `options` array (the
+  // validator rejects that, but the type permits it) still degrades gracefully
+  // rather than rendering nothing. Without a `mapSelector` it is exactly
+  // `spec.map`, i.e. unchanged behavior.
+  const mapSelector = spec.mapSelector;
+  const activeMapOptionId =
+    mapSelector &&
+    (mapSelector.options.find((o) => o.id === selectedMapOptionId)?.id ??
+      mapSelector.options.find((o) => o.id === mapSelector.defaultOptionId)
+        ?.id ??
+      mapSelector.options[0]?.id);
+  const activeMap: AgentMapSpec | undefined = useMemo(() => {
+    if (!mapSelector) {
+      return spec.map;
+    }
+    const chosen =
+      mapSelector.options.find((o) => o.id === activeMapOptionId) ??
+      mapSelector.options[0];
+    return chosen?.map ?? spec.map;
+  }, [mapSelector, activeMapOptionId, spec.map]);
+  // Stable across option switches (every curated option carries a `map`), so
+  // the boundary-feature effect below depends on THIS, not on `activeMap`'s
+  // per-option identity -- switching option must not refetch features.
+  const hasChoroplethStage = activeMap !== undefined;
+
   const { level, vintage } = spec.geography;
   const geometryKind = spec.geometryKind;
   // Geometry exists only for levels the backend advertises in
@@ -196,7 +234,11 @@ export function AgentPage({
       return;
     }
     // No choropleth stage (overlay-only page) ⇒ no boundary features to fetch.
-    if (!mapLevelAdvertised || spec.map === undefined) {
+    // `activeMap` (#81) folds in the mapSelector's current option, but boundary
+    // features depend only on the page-level geography (level/vintage/geometry)
+    // the options all share -- switching option re-colors already-fetched
+    // features, it does NOT refetch them.
+    if (!mapLevelAdvertised || !hasChoroplethStage) {
       setFeatures(undefined);
       return;
     }
@@ -224,7 +266,7 @@ export function AgentPage({
     geometryKind,
     registryReady,
     mapLevelAdvertised,
-    spec.map,
+    hasChoroplethStage,
   ]);
 
   const datasets = spec.datasets;
@@ -476,15 +518,18 @@ export function AgentPage({
       });
   }
 
-  // `map` is optional: an overlay-only page has none, so these stay undefined
-  // and the choropleth block below renders a placeholder instead.
-  const mapResponse = spec.map
-    ? displayResponses[spec.map.datasetId]
+  // The choropleth stage is optional: an overlay-only page has none, so these
+  // stay undefined and the choropleth block below renders a placeholder
+  // instead. `activeMap` (#81) is the mapSelector's current option when present,
+  // else the static `spec.map` -- so the selector drives the rendered dataset,
+  // measure and basemap uniformly through this one derivation.
+  const mapResponse = activeMap
+    ? displayResponses[activeMap.datasetId]
     : undefined;
-  const mapView: MapViewSpec | undefined = spec.map
+  const mapView: MapViewSpec | undefined = activeMap
     ? {
-        basemap: spec.map.basemap ?? "osm",
-        ...(spec.map.measureKey ? { measureKey: spec.map.measureKey } : {}),
+        basemap: activeMap.basemap ?? "osm",
+        ...(activeMap.measureKey ? { measureKey: activeMap.measureKey } : {}),
       }
     : undefined;
   const entityLabel = spec.entity.name ?? spec.entity.geoid;
@@ -501,8 +546,17 @@ export function AgentPage({
         </p>
       </header>
       {error ? <p role="alert">{error}</p> : null}
+      {mapSelector && activeMapOptionId !== undefined ? (
+        // #81: visitor-facing measure/dataset selector. Rendered only when the
+        // author curated a `mapSelector`; its choice drives `activeMap` above.
+        <AgentMapSelector
+          selector={mapSelector}
+          selectedOptionId={activeMapOptionId}
+          onSelect={setSelectedMapOptionId}
+        />
+      ) : null}
       <div className="agent-page-map">
-        {spec.map === undefined ? (
+        {activeMap === undefined ? (
           // Overlay-only page: no choropleth stage. An honest "coming" note in
           // place of the map, NOT an error -- the overlay below is the content.
           <p className="agent-page-map-placeholder">
@@ -520,10 +574,10 @@ export function AgentPage({
               choropleth={{
                 features,
                 response: mapResponse,
-                measureKey: spec.map.measureKey,
+                measureKey: activeMap.measureKey,
               }}
               layers={spec.layers.layers}
-              basemap={spec.layers.basemap ?? spec.map.basemap ?? "none"}
+              basemap={spec.layers.basemap ?? activeMap.basemap ?? "none"}
               // Conditional spread (not a raw pass): under exactOptionalPropertyTypes
               // an explicit `undefined` is not assignable to these optional props.
               {...(spec.layers.basemapOptions
@@ -544,13 +598,13 @@ export function AgentPage({
               onSelect={setSelectedGeoid}
             />
           )
-        ) : datasetErrors[spec.map.datasetId] !== undefined ? (
+        ) : datasetErrors[activeMap.datasetId] !== undefined ? (
           <p role="alert">Could not load map data.</p>
         ) : (
           <p>Loading map...</p>
         )}
       </div>
-      {spec.layers && spec.map === undefined ? (
+      {spec.layers && activeMap === undefined ? (
         // Overlay-ONLY page (no choropleth stage): the overlay is its own region.
         // When a choropleth map IS present, the overlays are composited onto that
         // canvas above (#4275), so this separate region is intentionally omitted.
