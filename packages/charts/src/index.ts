@@ -5,6 +5,7 @@ export { sparklineOption } from "./sparkline";
 export { pieOption } from "./pie";
 export { histogramBins, histogramOption, type HistogramBin } from "./histogram";
 export { dotPlotOption } from "./dotPlot";
+export { facetByMeasure, type Facet } from "./facetGrid";
 export { roseOption } from "./rose";
 export { sankeyOption, type SankeyLink, type SankeyNode } from "./sankey";
 export { scatterData, scatterOption, type ScatterDatum } from "./scatter";
