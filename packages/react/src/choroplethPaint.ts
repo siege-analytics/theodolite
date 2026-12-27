@@ -14,6 +14,8 @@
  */
 import type { QueryResponse } from "@theodolite/core";
 import {
+  BIVARIATE_NO_DATA_COLOR,
+  bivariateByGeoid,
   classIndexOf,
   legendClasses,
   quantileBreaks,
@@ -113,5 +115,44 @@ export function paintStyle(
       fill: new Fill({ color: fill }),
       stroke,
     });
+  };
+}
+
+/**
+ * Bivariate choropleth OL style (#38 Tier-3): paints each geography by the
+ * (measure1, measure2) 3×3 bivariate class cell (pure math in
+ * `@theodolite/geo` `bivariateByGeoid`). A geography missing EITHER measure is
+ * the shared no-data colour — never a fabricated corner. No overlay stroke here
+ * (both measures ARE the data; the 2nd is not an overlay dataset).
+ */
+export function bivariatePaintStyle(
+  response: QueryResponse,
+  measure1: string,
+  measure2: string,
+  selectedGeoid: string | undefined,
+) {
+  const cells = bivariateByGeoid(response, measure1, measure2);
+  return (feature: {
+    get: (key: string) => unknown;
+    getGeometry?: () => { getType: () => string } | undefined;
+  }) => {
+    const geoid = String(feature.get("geoid") ?? "");
+    const cell = cells.get(geoid);
+    const fill = cell ? withAlpha(cell.color, 0.82) : BIVARIATE_NO_DATA_COLOR;
+    const selected = geoid === selectedGeoid;
+    const stroke = new Stroke({
+      color: selected ? "#111" : "#334",
+      width: selected ? 3 : 1,
+    });
+    if (feature.getGeometry?.()?.getType() === "Point") {
+      return new Style({
+        image: new Circle({
+          radius: selected ? 10 : 7,
+          fill: new Fill({ color: fill }),
+          stroke,
+        }),
+      });
+    }
+    return new Style({ fill: new Fill({ color: fill }), stroke });
   };
 }

@@ -772,6 +772,9 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
         ...(typeof mapRecord["measureKey"] === "string"
           ? { measureKey: mapRecord["measureKey"] }
           : {}),
+        ...(typeof mapRecord["measure2"] === "string"
+          ? { measure2: mapRecord["measure2"] }
+          : {}),
       };
     }
   }

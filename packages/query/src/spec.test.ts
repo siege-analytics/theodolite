@@ -874,6 +874,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
     minZoom: true,
     maxZoom: true,
     measureKey: true,
+    measure2: true,
   } satisfies Record<keyof MapViewSpec, true>;
 
   // A panel with EVERY optional PanelSpec field populated with a valid value.
@@ -891,6 +892,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
       minZoom: 3,
       maxZoom: 12,
       measureKey: "total",
+      measure2: "income",
     },
     layout: { x: 0, y: 0, w: 4, h: 3 },
     scatter: { xKey: "income", yKey: "total" },
