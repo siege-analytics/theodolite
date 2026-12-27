@@ -10,10 +10,7 @@ import type {
   QueryCell,
   QueryResponse,
 } from "@theodolite/core";
-import {
-  csvFromResponse,
-  featureCollectionFromResponse,
-} from "@theodolite/query";
+import { ResultExportButtons } from "./ResultExportButtons";
 import { SuppressionNotice } from "./SuppressionNotice";
 
 const helper = createColumnHelper<Record<string, QueryCell>>();
@@ -74,49 +71,12 @@ export function ResultTable({
       <SuppressionNotice suppression={response.suppression} />
       <p>
         Showing {response.rows.length} of {response.total}{" "}
-        <button
-          type="button"
-          onClick={() => {
-            const blob = new Blob([csvFromResponse(response, omitCsvKeys)], {
-              type: "text/csv;charset=utf-8",
-            });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "theodolite-table.csv";
-            link.click();
-            URL.revokeObjectURL(url);
-          }}
-        >
-          Download CSV
-        </button>
-        {exportFormats.includes("geojson") ? (
-          <button
-            type="button"
-            onClick={() => {
-              const blob = new Blob(
-                [
-                  JSON.stringify(
-                    featureCollectionFromResponse(
-                      response,
-                      features,
-                      omitCsvKeys,
-                    ),
-                  ),
-                ],
-                { type: "application/geo+json;charset=utf-8" },
-              );
-              const url = URL.createObjectURL(blob);
-              const link = document.createElement("a");
-              link.href = url;
-              link.download = "theodolite-table.geojson";
-              link.click();
-              URL.revokeObjectURL(url);
-            }}
-          >
-            Download GeoJSON
-          </button>
-        ) : null}
+        <ResultExportButtons
+          response={response}
+          omitCsvKeys={omitCsvKeys}
+          features={features}
+          exportFormats={exportFormats}
+        />
       </p>
       <table>
         <thead>
