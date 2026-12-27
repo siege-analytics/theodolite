@@ -65,16 +65,39 @@
           position: relative;
         "
       >
-        <div class="agent-page" style="width: 100%">
-          <header class="agent-page-header">
-            <h2 style="margin: 8px 10px">Market map</h2>
-          </header>
-          <div class="agent-page-map">
-            <p style="margin: 8px 10px">Area demographics map coming soon.</p>
+        <!--
+          In production the market map's `.agent-page` is rendered by AgentPage
+          INSIDE a <theodolite-dashboard> element, so the A8-scoped sizing rules
+          (theodolite-dashboard .agent-page …) match. This fixture mounts the
+          static chrome the same way — a bare <theodolite-dashboard> (no
+          data-source-url ⇒ its connectedCallback returns early and leaves these
+          children untouched), kept block + full-height so the cascade resolves
+          exactly as production does.
+        -->
+        <theodolite-dashboard style="display: block; height: 100%; width: 100%">
+          <div class="agent-page" style="width: 100%">
+            <header class="agent-page-header">
+              <h2 style="margin: 8px 10px">Market map</h2>
+            </header>
+            <div class="agent-page-map">
+              <p style="margin: 8px 10px">Area demographics map coming soon.</p>
+            </div>
+            <div class="agent-page-overlay" id="market-overlay-slot"></div>
+            <div class="agent-page-facets"></div>
           </div>
-          <div class="agent-page-overlay" id="market-overlay-slot"></div>
-          <div class="agent-page-facets"></div>
-        </div>
+        </theodolite-dashboard>
+      </div>
+    </div>
+
+    <!--
+      A8 containment probe: a host-page element reusing our class names but
+      OUTSIDE any theodolite-* element. The scoped rules must NOT size it
+      (its computed height stays content-driven, not the 320px flex floor) —
+      __mapProbe() reports host-probe heights for the e2e assertion.
+    -->
+    <div style="height: 0; overflow: hidden">
+      <div class="agent-page" id="host-probe-agent-page">
+        <div class="agent-page-overlay" id="host-probe-overlay"></div>
       </div>
     </div>
 
@@ -177,10 +200,18 @@
             drawnPixels,
           };
         }
+        // A8 containment probe: the host-page `.agent-page-overlay` lives
+        // OUTSIDE any theodolite-* element, so the scoped sizing rule must NOT
+        // apply — its height stays content-driven (0 here), never the 320px
+        // flex floor our rule would impose if it leaked.
+        const hostProbe = document.getElementById("host-probe-overlay");
         return JSON.stringify({
           src,
           portal: measure("sm-ta-ol"),
           market: measure("market-overlay-slot"),
+          hostProbeOverlayHeight: hostProbe
+            ? Math.round(hostProbe.getBoundingClientRect().height)
+            : null,
         });
       };
       window.__mapReady = true;

@@ -24,18 +24,31 @@
  * package) so only the vendored bundle carries it. Light-DOM mount
  * (mount()/mountVectorOverlay() render into the custom element itself, no
  * shadow root), so this injected stylesheet cascades into the components.
+ *
+ * A8 CONTAINMENT (#40): every selector below is scoped under the embed's own
+ * custom-element tags (`theodolite-dashboard` / `theodolite-vector-overlay`).
+ * The component tree mounts INTO the custom element, so these classes are
+ * always descendants of one of those tags — the scoping keeps the light-DOM
+ * sizing cascade working verbatim, while ensuring these generically-named
+ * rules (`.agent-page`, `.choropleth`, …) can NEVER style a same-named element
+ * on the host page. The remaining page-global CSS the bundle injects is the
+ * VENDOR stylesheets (ol.* and react-querybuilder) — both already class-
+ * namespaced, left as-is; that residual is the documented LOW tail of #40-A8,
+ * and full Shadow-DOM isolation (A7) is deferred (see the #40 note).
  */
 
 /* Standalone vector overlay: the portal trade-area map, and the drawn layer
    of the market analytical map (AgentPage renders it in .agent-page-overlay). */
-.vector-overlay {
+theodolite-dashboard .vector-overlay,
+theodolite-vector-overlay .vector-overlay {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
 
-.vector-overlay-map {
+theodolite-dashboard .vector-overlay-map,
+theodolite-vector-overlay .vector-overlay-map {
   flex: 1 1 auto;
   min-height: 200px;
 }
@@ -43,15 +56,18 @@
 /* AgentPage chrome (market analytical map): header + map/overlay + facets
    stack in a column, so the map region needs a defined height rather than a
    pure flex that a tall facet list could starve. */
-.agent-page {
+theodolite-dashboard .agent-page,
+theodolite-vector-overlay .agent-page {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
 }
 
-.agent-page-map,
-.agent-page-overlay {
+theodolite-dashboard .agent-page-map,
+theodolite-dashboard .agent-page-overlay,
+theodolite-vector-overlay .agent-page-map,
+theodolite-vector-overlay .agent-page-overlay {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -59,7 +75,8 @@
 }
 
 /* Choropleth OL target (the demographics fast-follow, #4275, lands here). */
-.choropleth {
+theodolite-dashboard .choropleth,
+theodolite-vector-overlay .choropleth {
   flex: 1 1 auto;
   min-height: 320px;
 }
