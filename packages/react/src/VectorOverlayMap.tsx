@@ -206,15 +206,26 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   );
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
+  // A11 (perf): read the current layer specs through a ref inside the effects
+  // below, so a fresh-but-equal `layers` array on a re-render does NOT re-run
+  // them (the init effect full-remounts the OL map). `layerIdsKey` — the stable
+  // content key — is the real trigger; `layers` identity is deliberately NOT a dep.
+  const layersRef = useRef(layers);
+  layersRef.current = layers;
 
   // Re-seed toggle state when the layer SET changes (ids added/removed).
   const layerIdsKey = layers.map((l) => l.id).join("\u0000");
   useEffect(() => {
     setCatchIdx(0);
     setVisibility(
-      withCatchmentExclusivity(initialLayerVisibility(layers), catchOptions, 0),
+      withCatchmentExclusivity(
+        initialLayerVisibility(layersRef.current),
+        catchOptions,
+        0,
+      ),
     );
-  }, [layerIdsKey, layers, catchOptionsKey]);
+    // `layers` identity intentionally omitted (A11) — layerIdsKey is the trigger.
+  }, [layerIdsKey, catchOptionsKey]);
 
   const legend = useMemo(() => vectorOverlayLegendModel(layers), [layers]);
 
@@ -254,7 +265,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
     const tile = basemapTileLayer(activeBasemap);
     const built = new Map<string, VectorLayer<VectorSource>>();
     const vectorLayers: VectorLayer<VectorSource>[] = [];
-    for (const layer of layers) {
+    for (const layer of layersRef.current) {
       const vis = visibilityRef.current.get(layer.id) ?? layer.visible ?? true;
       const ol = vectorLayerFor(layer, projection, vis);
       if (ol) {
@@ -356,7 +367,11 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       mapRef.current = null;
       layerRefs.current = new Map();
     };
-  }, [layerIdsKey, activeBasemap, projectionCode, layers, choropleth]);
+    // `layers` identity intentionally omitted (A11): a fresh-but-equal array
+    // must not full-remount the OL map. layerIdsKey is the content trigger; the
+    // current specs are read via layersRef.current above. `choropleth` (#76's
+    // base layer) is kept as a dep so a base-layer change still re-mounts.
+  }, [layerIdsKey, activeBasemap, projectionCode, choropleth]);
 
   // Apply visibility changes to the live OL layers without re-mounting.
   useEffect(() => {

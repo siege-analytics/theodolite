@@ -7,6 +7,12 @@ export { histogramBins, histogramOption, type HistogramBin } from "./histogram";
 export { dotPlotOption } from "./dotPlot";
 export { facetByMeasure, type Facet } from "./facetGrid";
 export {
+  heatmapModel,
+  heatmapOption,
+  type HeatmapCell,
+  type HeatmapModel,
+} from "./heatmap";
+export {
   statusPanelModel,
   type StatusPanelModel,
   type StatusTile,

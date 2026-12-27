@@ -11,6 +11,7 @@ import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultBarChart } from "./ResultBarChart";
 import { ResultDotPlot } from "./ResultDotPlot";
 import { ResultFacetGrid } from "./ResultFacetGrid";
+import { ResultHeatmap } from "./ResultHeatmap";
 import { ResultStatusPanel } from "./ResultStatusPanel";
 import { ResultWaveTrend } from "./ResultWaveTrend";
 import { ResultHistogram } from "./ResultHistogram";
@@ -368,6 +369,13 @@ export function PanelTile({
       ) : null}
       {panel.kind === "rose" && response ? (
         <ResultRoseChart
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "heatmap" && response ? (
+        <ResultHeatmap
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}

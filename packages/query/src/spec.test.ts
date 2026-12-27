@@ -568,6 +568,33 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.kind).toBe("waveTrend");
   });
 
+  it("keeps a heatmap panel kind (reachable through the untrusted dashboard path)", () => {
+    const parsed = dashboardFromUnknown({
+      id: "playground",
+      title: "Heatmap",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [
+        {
+          id: "heat",
+          title: "Category × measure",
+          kind: "heatmap",
+          datasetId: "primary",
+        },
+      ],
+    });
+    expect(parsed?.panels[0]?.kind).toBe("heatmap");
+  });
+
   it("keeps a sankey panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",
@@ -847,6 +874,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
     minZoom: true,
     maxZoom: true,
     measureKey: true,
+    measure2: true,
   } satisfies Record<keyof MapViewSpec, true>;
 
   // A panel with EVERY optional PanelSpec field populated with a valid value.
@@ -864,6 +892,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
       minZoom: 3,
       maxZoom: 12,
       measureKey: "total",
+      measure2: "income",
     },
     layout: { x: 0, y: 0, w: 4, h: 3 },
     scatter: { xKey: "income", yKey: "total" },

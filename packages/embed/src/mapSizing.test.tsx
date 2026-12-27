@@ -88,6 +88,37 @@ function buildMarketChain(): {
   };
 }
 
+/**
+ * Composite market map (sm#4275): box(560px) > .agent-page >
+ * .agent-page-map > .vector-overlay > (.vector-overlay-map + .layer-control-panel),
+ * then a sibling .agent-page-facets. This is the shape AgentPage renders when a
+ * spec carries BOTH map + layers: the VectorOverlayMap draws INSIDE the map
+ * region, not in a separate .agent-page-overlay.
+ */
+function buildCompositeChain(): {
+  mapRegion: Element;
+  map: Element;
+  facets: Element;
+} {
+  const box = document.createElement("div");
+  box.style.height = "560px";
+  box.innerHTML =
+    '<theodolite-dashboard style="display:block;height:100%">' +
+    '<div class="agent-page">' +
+    '<header class="agent-page-header"><h2>t</h2></header>' +
+    '<div class="agent-page-map"><section class="vector-overlay">' +
+    '<div class="vector-overlay-map"></div>' +
+    '<div class="layer-control-panel"></div></section></div>' +
+    '<div class="agent-page-facets"><section>f</section></div>' +
+    "</div></theodolite-dashboard>";
+  document.body.appendChild(box);
+  return {
+    mapRegion: box.querySelector(".agent-page-map")!,
+    map: box.querySelector(".vector-overlay-map")!,
+    facets: box.querySelector(".agent-page-facets")!,
+  };
+}
+
 afterEach(() => {
   document.head.querySelector("#embed-css")?.remove();
   document.body.innerHTML = "";
@@ -130,10 +161,28 @@ describe("embed map-host sizing (blank-map regression)", () => {
       // The overlay region carries a defined height so facets can't starve it.
       expect(style(overlay, "display")).toBe("flex");
       expect(style(overlay, "flex-grow")).toBe("1");
-      expect(style(overlay, "min-height")).toBe("320px");
+      expect(style(overlay, "min-height")).toBe("440px");
       // And the leaf OL target still fills + floors.
       expect(style(map, "flex-grow")).toBe("1");
       expect(style(map, "min-height")).toBe("200px");
+    });
+
+    it("composite: the map region (.agent-page-map holding the OL target) floors at 440px so it is not letterboxed by the facet stack", () => {
+      const { mapRegion, map, facets } = buildCompositeChain();
+      // sm#4275 composite: the VectorOverlayMap renders INSIDE .agent-page-map,
+      // which also holds the #59-F layer-control panel. The region must floor
+      // high enough that (region - panel) leaves the OL target drawable rather
+      // than collapsing to the wide strip Dheeraj saw.
+      expect(style(mapRegion, "display")).toBe("flex");
+      expect(style(mapRegion, "flex-grow")).toBe("1");
+      expect(style(mapRegion, "min-height")).toBe("440px");
+      // The OL target still fills + floors inside that region.
+      expect(style(map, "flex-grow")).toBe("1");
+      expect(style(map, "min-height")).toBe("200px");
+      // Facets never grow and may shrink to 0 (scroll their own overflow), so a
+      // long facet list cannot push the map region below its floor.
+      expect(style(facets, "flex-grow")).toBe("0");
+      expect(style(facets, "overflow")).toBe("auto");
     });
   });
 });

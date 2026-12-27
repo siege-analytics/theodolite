@@ -8,6 +8,14 @@ export {
   type LegendClass,
 } from "./classes";
 export {
+  BIVARIATE_CLASS_COUNT,
+  BIVARIATE_NO_DATA_COLOR,
+  BIVARIATE_PALETTE,
+  bivariateByGeoid,
+  bivariateColor,
+  type BivariateClass,
+} from "./bivariate";
+export {
   initialLayerVisibility,
   layerRenderState,
   resolveLayerStyle,

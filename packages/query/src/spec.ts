@@ -650,7 +650,8 @@ function isPanelKind(value: string): value is PanelKind {
     value === "dotPlot" ||
     value === "facetGrid" ||
     value === "statusPanel" ||
-    value === "waveTrend"
+    value === "waveTrend" ||
+    value === "heatmap"
   );
 }
 
@@ -770,6 +771,9 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
         ...(maxZoom !== undefined ? { maxZoom } : {}),
         ...(typeof mapRecord["measureKey"] === "string"
           ? { measureKey: mapRecord["measureKey"] }
+          : {}),
+        ...(typeof mapRecord["measure2"] === "string"
+          ? { measure2: mapRecord["measure2"] }
           : {}),
       };
     }

@@ -64,6 +64,16 @@ theodolite-vector-overlay .agent-page {
   min-height: 0;
 }
 
+/* The map region floor. In the sm#4275 COMPOSITE the VectorOverlayMap renders
+   INSIDE .agent-page-map, and that map region holds BOTH the OL target
+   (.vector-overlay-map) AND the #59-F layer-control panel stacked beneath it --
+   so the OL target resolves to (region height - panel height). At the old 320px
+   floor, a composite in a fixed ~560px host left the OL target near its own
+   200px min on a 100%-wide box => a wide, letterboxed strip (Dheeraj eyeball,
+   2026-12-27). Raised to 440px so the OL target clears the panel with a
+   drawable height even before the host grows. AgentPage-only (.agent-page-*
+   never renders in the portal's <theodolite-vector-overlay>, which sizes via
+   .vector-overlay-map directly), so the portal's 360px host is untouched. */
 theodolite-dashboard .agent-page-map,
 theodolite-dashboard .agent-page-overlay,
 theodolite-vector-overlay .agent-page-map,
@@ -71,7 +81,17 @@ theodolite-vector-overlay .agent-page-overlay {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-height: 320px;
+  min-height: 440px;
+}
+
+/* Facets stack beneath the map. Give the MAP grow-priority: facets never grow
+   and may shrink to 0 (scrolling their own overflow) so a long facet list
+   cannot push the map region below its floor above. */
+theodolite-dashboard .agent-page-facets,
+theodolite-vector-overlay .agent-page-facets {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* Choropleth OL target (the demographics fast-follow, #4275, lands here). */
