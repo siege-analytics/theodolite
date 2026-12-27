@@ -568,6 +568,33 @@ describe("dashboardSnapshot", () => {
     expect(parsed?.panels[0]?.kind).toBe("waveTrend");
   });
 
+  it("keeps a heatmap panel kind (reachable through the untrusted dashboard path)", () => {
+    const parsed = dashboardFromUnknown({
+      id: "playground",
+      title: "Heatmap",
+      datasets: [
+        {
+          id: "primary",
+          title: "Contributions",
+          query: specFromParts({
+            registry,
+            geography: { level: "county", vintage: "2024" },
+            limit: 5,
+          }),
+        },
+      ],
+      panels: [
+        {
+          id: "heat",
+          title: "Category × measure",
+          kind: "heatmap",
+          datasetId: "primary",
+        },
+      ],
+    });
+    expect(parsed?.panels[0]?.kind).toBe("heatmap");
+  });
+
   it("keeps a sankey panel kind", () => {
     const parsed = dashboardFromUnknown({
       id: "playground",
