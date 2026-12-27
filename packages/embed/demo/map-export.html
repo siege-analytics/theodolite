@@ -1,0 +1,136 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Map-export proof harness (#82). jsdom cannot mount OpenLayers or acquire a
+  real 2D canvas context, so mapExport.test.ts can only cover the DOM/codec
+  logic and the error paths. This page mounts a <theodolite-vector-overlay>
+  (basemap:none + inline GeoJSON ⇒ an UNTAINTED canvas, no cross-origin tiles)
+  in a real browser and exposes window.__exportProbe(), which calls the bundle's
+  mapContainerToPngDataUrl / mapGeoJson / share-link helpers on the live map and
+  reports the results for the e2e to assert.
+
+  Bundle URL is `?src=<url>` (default ../dist/theodolite-embed.js).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Theodolite map-export proof</title>
+    <style>
+      body {
+        margin: 0;
+        font:
+          13px system-ui,
+          sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="ol-host"
+      style="
+        height: 420px;
+        width: 640px;
+        border: 1px solid #ccc;
+        overflow: hidden;
+        position: relative;
+      "
+    ></div>
+
+    <script type="module">
+      let src =
+        new URL(location.href).searchParams.get("src") ||
+        "../dist/theodolite-embed.js";
+      if (!/^(\.|\/|https?:)/.test(src)) src = "./" + src;
+
+      const pin = {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [-97.743, 30.267] },
+        properties: { name: "Store" },
+      };
+      const catchment = {
+        type: "Feature",
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [-97.8, 30.2],
+              [-97.68, 30.2],
+              [-97.68, 30.33],
+              [-97.8, 30.33],
+              [-97.8, 30.2],
+            ],
+          ],
+        },
+        properties: { name: "Trade area" },
+      };
+      const spec = {
+        basemap: "none",
+        projectionCode: "EPSG:5070",
+        layers: [
+          { id: "pin", label: "Store", kind: "point", geojson: pin },
+          {
+            id: "catchment",
+            label: "Trade area",
+            kind: "polygon",
+            geojson: catchment,
+          },
+        ],
+      };
+
+      const mod = await import(src);
+      await customElements.whenDefined("theodolite-vector-overlay");
+
+      const el = document.createElement("theodolite-vector-overlay");
+      el.setAttribute("overlay-spec", JSON.stringify(spec));
+      el.style.display = "block";
+      el.style.width = "100%";
+      el.style.height = "100%";
+      document.getElementById("ol-host").appendChild(el);
+
+      // Signal readiness once OL has actually painted a canvas into the host.
+      const host = document.getElementById("ol-host");
+      const deadline = Date.now() + 20000;
+      (function wait() {
+        const canvas = host.querySelector("canvas");
+        if ((canvas && canvas.width > 0) || Date.now() > deadline) {
+          window.__exportReady = true;
+          return;
+        }
+        requestAnimationFrame(wait);
+      })();
+
+      window.__exportProbe = function () {
+        const container = host.querySelector(".vector-overlay-map") || host;
+        const out = { png: null, geojson: null, share: null, error: null };
+        try {
+          const dataUrl = mod.mapContainerToPngDataUrl(container);
+          out.png = {
+            prefix: dataUrl.slice(0, 22),
+            length: dataUrl.length,
+          };
+        } catch (e) {
+          out.error = "png:" + (e && e.message ? e.message : String(e));
+        }
+        try {
+          const text = mod.mapGeoJson({ layers: spec.layers });
+          const parsed = JSON.parse(text);
+          out.geojson = { features: parsed.features.length };
+        } catch (e) {
+          out.error = (out.error || "") + " geojson:" + String(e);
+        }
+        try {
+          const link = mod.buildMapShareLink(location.href, {
+            basemap: "osm",
+            zoom: 7,
+            center: [-97.74, 30.27],
+          });
+          const back = mod.readMapViewFromUrl(link);
+          out.share = { ok: back && back.zoom === 7 && !!back.center };
+        } catch (e) {
+          out.error = (out.error || "") + " share:" + String(e);
+        }
+        return JSON.stringify(out);
+      };
+    </script>
+  </body>
+</html>

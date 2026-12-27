@@ -14,6 +14,7 @@ export {
   queryGroupFromUnknown,
   queryGroupHasRules,
   hideRestrictedFor,
+  mapViewSpecFromUnknown,
   omitResponseColumns,
   omitRestrictedSelect,
   omitRestrictedWhere,

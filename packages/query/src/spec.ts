@@ -717,6 +717,58 @@ export function querySpecFromUnknown(value: unknown): QuerySpec | undefined {
   };
 }
 
+/**
+ * Validate/normalize untrusted JSON into a {@link MapViewSpec}, or `undefined`
+ * when it is not an object or lacks a valid `basemap`. Extracted as the SINGLE
+ * MapViewSpec validator so both the dashboard-spec panel path (below) and the
+ * #82 map-export share-link decode (`@theodolite/react` `decodeMapViewToken`)
+ * validate an untrusted map-view through the exact same gate -- a new field
+ * added to MapViewSpec must be wired HERE once (the #41 drift guard in
+ * spec.test.ts fails until it is), not in two drifting copies.
+ *
+ * zoom/minZoom/maxZoom are finite numbers (ChoroplethMap `view.setZoom` etc.);
+ * `center` is a finite `[lon, lat]` pair (#82) dropped wholesale if partial.
+ */
+export function mapViewSpecFromUnknown(
+  value: unknown,
+): MapViewSpec | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+  const mapRecord = value as Record<string, unknown>;
+  const basemap = basemapFromUnknown(mapRecord["basemap"]);
+  if (basemap === undefined) {
+    return undefined;
+  }
+  const finiteNumber = (v: unknown): number | undefined =>
+    typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  const zoom = finiteNumber(mapRecord["zoom"]);
+  const minZoom = finiteNumber(mapRecord["minZoom"]);
+  const maxZoom = finiteNumber(mapRecord["maxZoom"]);
+  const centerValue = mapRecord["center"];
+  let center: readonly [number, number] | undefined;
+  if (Array.isArray(centerValue) && centerValue.length === 2) {
+    const lon = finiteNumber(centerValue[0]);
+    const lat = finiteNumber(centerValue[1]);
+    if (lon !== undefined && lat !== undefined) {
+      center = [lon, lat];
+    }
+  }
+  return {
+    basemap,
+    ...(zoom !== undefined ? { zoom } : {}),
+    ...(minZoom !== undefined ? { minZoom } : {}),
+    ...(maxZoom !== undefined ? { maxZoom } : {}),
+    ...(typeof mapRecord["measureKey"] === "string"
+      ? { measureKey: mapRecord["measureKey"] }
+      : {}),
+    ...(typeof mapRecord["measure2"] === "string"
+      ? { measure2: mapRecord["measure2"] }
+      : {}),
+    ...(center !== undefined ? { center } : {}),
+  };
+}
+
 function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
@@ -749,35 +801,7 @@ function panelSpecFromUnknown(value: unknown): PanelSpec | undefined {
       };
     }
   }
-  const mapViewValue = record["mapView"];
-  let mapView: MapViewSpec | undefined;
-  if (typeof mapViewValue === "object" && mapViewValue !== null) {
-    const mapRecord = mapViewValue as Record<string, unknown>;
-    const basemap = basemapFromUnknown(mapRecord["basemap"]);
-    if (basemap !== undefined) {
-      // zoom/minZoom/maxZoom are finite numbers consumed by ChoroplethMap
-      // (view.setZoom etc.). They are carried here so an untrusted
-      // dashboard-spec can set the initial view, not only an in-process typed
-      // DashboardSpec -- the same drift class as #31 (arch-review #41).
-      const finiteNumber = (v: unknown): number | undefined =>
-        typeof v === "number" && Number.isFinite(v) ? v : undefined;
-      const zoom = finiteNumber(mapRecord["zoom"]);
-      const minZoom = finiteNumber(mapRecord["minZoom"]);
-      const maxZoom = finiteNumber(mapRecord["maxZoom"]);
-      mapView = {
-        basemap,
-        ...(zoom !== undefined ? { zoom } : {}),
-        ...(minZoom !== undefined ? { minZoom } : {}),
-        ...(maxZoom !== undefined ? { maxZoom } : {}),
-        ...(typeof mapRecord["measureKey"] === "string"
-          ? { measureKey: mapRecord["measureKey"] }
-          : {}),
-        ...(typeof mapRecord["measure2"] === "string"
-          ? { measure2: mapRecord["measure2"] }
-          : {}),
-      };
-    }
-  }
+  const mapView = mapViewSpecFromUnknown(record["mapView"]);
   // The `"layers"` vector-overlay stage for a `kind: "layers"` panel. Validated
   // through the SAME shared untrusted-JSON validator the AgentPage overlay path
   // uses (`multiLayerMapSpecFromUnknown`), so a host-fed dashboard spec cannot

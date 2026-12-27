@@ -16,6 +16,26 @@ export {
   THEODOLITE_VECTOR_OVERLAY_TAG,
 } from "./element";
 export { EMBED_VERSION, THEODOLITE_EMBED_VERSION_MARKER } from "./version";
+// #82 map-export primitives, surfaced on the embed bundle so a host consuming
+// only the custom elements can still export the map it renders (PNG from the
+// OL canvas, overlay/feature GeoJSON, and a share-link encoding the MapViewSpec)
+// without pulling in @theodolite/react directly.
+export {
+  buildMapShareLink,
+  collectMapCanvases,
+  compositeMapCanvas,
+  decodeMapViewToken,
+  downloadMapPng,
+  downloadText,
+  encodeMapView,
+  featureCollectionToGeoJson,
+  layersToGeoJson,
+  mapContainerToPngDataUrl,
+  mapGeoJson,
+  MAP_VIEW_SHARE_PARAM,
+  readMapViewFromUrl,
+  triggerDownload,
+} from "@theodolite/react";
 
 import {
   defineTheodoliteDashboard,
