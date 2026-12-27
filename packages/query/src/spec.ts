@@ -648,7 +648,8 @@ function isPanelKind(value: string): value is PanelKind {
     value === "pie" ||
     value === "histogram" ||
     value === "dotPlot" ||
-    value === "facetGrid"
+    value === "facetGrid" ||
+    value === "statusPanel"
   );
 }
 

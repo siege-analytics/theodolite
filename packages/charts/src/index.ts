@@ -6,6 +6,11 @@ export { pieOption } from "./pie";
 export { histogramBins, histogramOption, type HistogramBin } from "./histogram";
 export { dotPlotOption } from "./dotPlot";
 export { facetByMeasure, type Facet } from "./facetGrid";
+export {
+  statusPanelModel,
+  type StatusPanelModel,
+  type StatusTile,
+} from "./statusPanel";
 export { roseOption } from "./rose";
 export { sankeyOption, type SankeyLink, type SankeyNode } from "./sankey";
 export { scatterData, scatterOption, type ScatterDatum } from "./scatter";

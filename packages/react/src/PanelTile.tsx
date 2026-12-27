@@ -11,6 +11,7 @@ import { ChoroplethMap } from "./ChoroplethMap";
 import { ResultBarChart } from "./ResultBarChart";
 import { ResultDotPlot } from "./ResultDotPlot";
 import { ResultFacetGrid } from "./ResultFacetGrid";
+import { ResultStatusPanel } from "./ResultStatusPanel";
 import { ResultHistogram } from "./ResultHistogram";
 import { ResultLineChart } from "./ResultLineChart";
 import { ResultPieChart } from "./ResultPieChart";
@@ -345,6 +346,13 @@ export function PanelTile({
       ) : null}
       {panel.kind === "facetGrid" && response ? (
         <ResultFacetGrid
+          response={response}
+          selectedGeoid={selectedGeoid}
+          onSelect={onSelect}
+        />
+      ) : null}
+      {panel.kind === "statusPanel" && response ? (
+        <ResultStatusPanel
           response={response}
           selectedGeoid={selectedGeoid}
           onSelect={onSelect}

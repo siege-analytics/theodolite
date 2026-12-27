@@ -60,7 +60,8 @@ export type PanelKind =
   | "pie"
   | "histogram"
   | "dotPlot"
-  | "facetGrid";
+  | "facetGrid"
+  | "statusPanel";
 
 /** The geometry a vector-overlay layer draws as. */
 export type LayerKind = "point" | "line" | "polygon";
