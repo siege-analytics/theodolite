@@ -26,7 +26,7 @@ import { Fill, Stroke, Style } from "ol/style";
 import View from "ol/View";
 import "ol/ol.css";
 import { basemapTileLayer } from "./basemapTileLayer";
-import { OverlayLegend } from "./OverlayLegend";
+import { LayerControlPanel } from "./LayerControlPanel";
 
 /**
  * A multi-layer vector overlay: N host-fed, individually-styled GeoJSON layers
@@ -292,50 +292,19 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   return (
     <section className="vector-overlay">
       <div ref={hostRef} className="vector-overlay-map" />
-      {baseOptions.length > 1 ? (
-        <label
-          className="basemap-switcher"
-          style={{ display: "block", margin: "6px 0", fontSize: 13 }}
-        >
-          <span style={{ marginRight: 6 }}>Base map</span>
-          <select
-            value={Math.min(baseIdx, baseOptions.length - 1)}
-            onChange={(event) => setBaseIdx(Number(event.target.value))}
-          >
-            {baseOptions.map((option, index) => (
-              <option key={option.label} value={index}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      {catchOptions.length > 1 ? (
-        <label
-          className="catchment-switcher"
-          style={{ display: "block", margin: "6px 0", fontSize: 13 }}
-        >
-          <span style={{ marginRight: 6 }}>Trade area</span>
-          <select
-            value={Math.min(catchIdx, catchOptions.length - 1)}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              setCatchIdx(next);
-              setVisibility((current) =>
-                withCatchmentExclusivity(current, catchOptions, next),
-              );
-            }}
-          >
-            {catchOptions.map((option, index) => (
-              <option key={option.layerId} value={index}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <OverlayLegend
-        rows={legend}
+      <LayerControlPanel
+        baseOptions={baseOptions}
+        baseIdx={baseIdx}
+        onBaseChange={setBaseIdx}
+        catchOptions={catchOptions}
+        catchIdx={catchIdx}
+        onCatchChange={(next) => {
+          setCatchIdx(next);
+          setVisibility((current) =>
+            withCatchmentExclusivity(current, catchOptions, next),
+          );
+        }}
+        legend={legend}
         visibility={visibility}
         onToggle={handleToggle}
       />
