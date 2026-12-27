@@ -89,6 +89,23 @@
       </div>
     </div>
 
+    <div class="label">
+      Market composite host (#4275 — AgentPage: choropleth BENEATH overlays, one
+      canvas, 560px)
+    </div>
+    <div style="margin: 10px">
+      <div
+        id="composite-slot"
+        style="
+          border: 1px solid #ccc;
+          border-radius: 12px;
+          overflow: hidden;
+          height: 560px;
+          position: relative;
+        "
+      ></div>
+    </div>
+
     <!--
       A8 containment probe: a host-page element reusing our class names but
       OUTSIDE any theodolite-* element. The scoped rules must NOT size it
@@ -154,10 +171,54 @@
         return el;
       }
 
+      // #4275 composite: a REAL AgentPage dashboard driven by the mock backend
+      // (/mockapi, served by e2e/serve.mjs) carrying BOTH a choropleth map AND
+      // vector overlays — so AgentPage composites them onto ONE VectorOverlayMap
+      // (choropleth base beneath the store pin). County-level ACS-MHI, matching
+      // the mock features' geoids so the choropleth actually colours.
+      const dashboardSpec = {
+        id: "market-composite",
+        title: "Market composite",
+        entity: { geoid: "48453", name: "Austin market", kind: "county" },
+        geography: { level: "county", vintage: "2024" },
+        geometryKind: "boundary",
+        datasets: [
+          {
+            id: "mhi",
+            title: "Median household income",
+            query: {
+              select: [
+                { field: "acs.median_household_income", agg: "value", as: "mhi" },
+              ],
+              geography: { level: "county", vintage: "2024" },
+              grain: ["geoid"],
+            },
+          },
+        ],
+        map: { datasetId: "mhi", basemap: "none", measureKey: "mhi" },
+        facets: [
+          { id: "top", title: "Top", kind: "topN", datasetId: "mhi" },
+        ],
+        layers: {
+          basemap: "none",
+          projectionCode: "EPSG:5070",
+          layers: [{ id: "pin", label: "Store", kind: "point", geojson: pin }],
+        },
+      };
+
       await import(src);
       await customElements.whenDefined("theodolite-vector-overlay");
+      await customElements.whenDefined("theodolite-dashboard");
       document.getElementById("sm-ta-ol").appendChild(overlayEl());
       document.getElementById("market-overlay-slot").appendChild(overlayEl());
+
+      const dash = document.createElement("theodolite-dashboard");
+      dash.setAttribute("data-source-url", "/mockapi");
+      dash.setAttribute("dashboard-spec", JSON.stringify(dashboardSpec));
+      dash.style.display = "block";
+      dash.style.height = "100%";
+      dash.style.width = "100%";
+      document.getElementById("composite-slot").appendChild(dash);
 
       // Measure each host's OL canvas/viewport after layout settles.
       window.__mapProbe = function () {
@@ -205,16 +266,40 @@
         // apply — its height stays content-driven (0 here), never the 320px
         // flex floor our rule would impose if it leaked.
         const hostProbe = document.getElementById("host-probe-overlay");
+        const compositeSlot = document.getElementById("composite-slot");
         return JSON.stringify({
           src,
           portal: measure("sm-ta-ol"),
           market: measure("market-overlay-slot"),
+          // #4275: the single-canvas composite host (AgentPage choropleth +
+          // overlays). Its OL canvas must draw non-blank, AND the choropleth's
+          // classed legend + the #59-F layer-control panel must both be present
+          // (proving choropleth base AND overlays co-render on one map, panel
+          // preserved).
+          composite: measure("composite-slot"),
+          compositeHasChoroplethLegend: !!compositeSlot?.querySelector(
+            ".legend-classed",
+          ),
+          compositeHasLayerPanel: !!compositeSlot?.querySelector(
+            ".layer-control-panel",
+          ),
           hostProbeOverlayHeight: hostProbe
             ? Math.round(hostProbe.getBoundingClientRect().height)
             : null,
         });
       };
-      window.__mapReady = true;
+      // The composite AgentPage fetches /mockapi (registry/capabilities/query/
+      // features) then renders + OpenLayers paints — all async. Gate readiness on
+      // its canvas actually existing, so the e2e never samples a pre-render DOM.
+      const compositeSlot = document.getElementById("composite-slot");
+      const deadline = Date.now() + 25000;
+      (function waitForComposite() {
+        if (compositeSlot.querySelector("canvas") || Date.now() > deadline) {
+          window.__mapReady = true;
+          return;
+        }
+        setTimeout(waitForComposite, 100);
+      })();
     </script>
   </body>
 </html>
