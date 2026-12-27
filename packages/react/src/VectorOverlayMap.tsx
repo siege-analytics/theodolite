@@ -4,13 +4,19 @@ import type {
   BasemapId,
   BasemapOption,
   CatchmentOption,
+  FeatureCollection,
   LayerSpec,
+  QueryResponse,
 } from "@theodolite/core";
 import {
   ensureEqualArea,
   initialLayerVisibility,
+  legendClasses,
+  quantileBreaks,
   resolveLayerStyle,
+  resolveMeasureKey,
   toggleLayerVisibility,
+  valuesByGeoid,
   vectorOverlayLegendModel,
   type ResolvedLayerStyle,
 } from "@theodolite/geo";
@@ -26,7 +32,22 @@ import { Fill, Stroke, Style } from "ol/style";
 import View from "ol/View";
 import "ol/ol.css";
 import { basemapTileLayer } from "./basemapTileLayer";
+import { ChoroplethLegend } from "./ChoroplethLegend";
+import { CLASS_COUNT, paintStyle } from "./choroplethPaint";
 import { LayerControlPanel } from "./LayerControlPanel";
+
+/**
+ * An optional choropleth BASE layer (#4275): the store's demographics
+ * (geoid→value) tract map, drawn as the BOTTOM vector layer beneath the host
+ * overlays on this one equal-area canvas. `features` are the boundary polygons
+ * (keyed by `geoid`), `response` the per-geoid values, `measureKey` the value
+ * column. Absent ⇒ a plain overlay map (today's behaviour, unchanged).
+ */
+export interface ChoroplethBase {
+  readonly features: FeatureCollection;
+  readonly response: QueryResponse;
+  readonly measureKey?: string | undefined;
+}
 
 /**
  * A multi-layer vector overlay: N host-fed, individually-styled GeoJSON layers
@@ -128,9 +149,16 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   basemapOptions,
   catchmentOptions,
   projectionCode = "EPSG:5070",
+  choropleth,
   onToggle,
 }: {
   readonly layers: readonly LayerSpec[];
+  /**
+   * An optional choropleth base layer drawn BENEATH the overlays on this same
+   * canvas (#4275). Lets a store's demographics render under its store
+   * pin/trade-area/competitor overlays in one map instead of a separate region.
+   */
+  readonly choropleth?: ChoroplethBase;
   readonly basemap?: BasemapId;
   /**
    * A selectable range of base layers (#59-C). >= 1 entry renders a basemap
@@ -190,6 +218,26 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
 
   const legend = useMemo(() => vectorOverlayLegendModel(layers), [layers]);
 
+  // The choropleth base layer's classed legend (quantile classes + No-data),
+  // rendered via the SAME ChoroplethLegend the standalone map uses. Absent when
+  // there is no choropleth base.
+  const choroplethLegend = useMemo(() => {
+    if (!choropleth) {
+      return undefined;
+    }
+    const measureKey = resolveMeasureKey(
+      choropleth.response,
+      choropleth.measureKey,
+    );
+    const values = measureKey
+      ? valuesByGeoid(choropleth.response, measureKey)
+      : new Map<string, number>();
+    return {
+      measureKey,
+      classes: legendClasses(quantileBreaks(values.values(), CLASS_COUNT)),
+    };
+  }, [choropleth]);
+
   // Mount the OpenLayers map and its vector layers. Re-runs when the layer set
   // or basemap/projection changes (the toggle path below mutates visibility
   // without re-mounting). Mirrors ChoroplethMap's single init effect.
@@ -215,9 +263,40 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       }
     }
     layerRefs.current = built;
+    // Optional choropleth BASE layer (#4275): the geoid→value demographics map,
+    // drawn BENEATH the overlays (above the basemap tile) on this same canvas.
+    // Styled by the SHARED choropleth paint so it matches the standalone
+    // ChoroplethMap exactly. A bad FeatureCollection degrades to no base layer
+    // (the overlays still render), never a thrown map.
+    let choroplethLayer: VectorLayer<VectorSource> | undefined;
+    if (choropleth) {
+      const measure = resolveMeasureKey(
+        choropleth.response,
+        choropleth.measureKey,
+      );
+      let baseFeatures;
+      try {
+        baseFeatures = new GeoJSON().readFeatures(
+          choropleth.features as object,
+          { dataProjection: "EPSG:4326", featureProjection: projection },
+        );
+      } catch {
+        baseFeatures = undefined;
+      }
+      if (baseFeatures) {
+        choroplethLayer = new VectorLayer({
+          source: new VectorSource({ features: baseFeatures }),
+          style: paintStyle(choropleth.response, undefined, undefined, measure),
+        });
+      }
+    }
     const map = new OlMap({
       target,
-      layers: [...(tile ? [tile] : []), ...vectorLayers],
+      layers: [
+        ...(tile ? [tile] : []),
+        ...(choroplethLayer ? [choroplethLayer] : []),
+        ...vectorLayers,
+      ],
       view: new View({ projection, zoom: 5 }),
     });
 
@@ -253,10 +332,15 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       hover.setPosition(event.coordinate);
     });
 
-    // Fit to the combined extent of every drawn layer (e.g. the catchment),
-    // falling back to the default view when nothing drew.
+    // Fit to the combined extent of every drawn layer, INCLUDING the choropleth
+    // base (its tracts frame the demographics context; a store's overlays alone
+    // would zoom in far too tight). Falls back to the default view when nothing
+    // drew.
     const combined = createEmpty();
-    for (const ol of vectorLayers) {
+    for (const ol of [
+      ...(choroplethLayer ? [choroplethLayer] : []),
+      ...vectorLayers,
+    ]) {
       const extent = ol.getSource()?.getExtent();
       if (extent && extent.every((v) => Number.isFinite(v))) {
         extend(combined, extent);
@@ -272,7 +356,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       mapRef.current = null;
       layerRefs.current = new Map();
     };
-  }, [layerIdsKey, activeBasemap, projectionCode, layers]);
+  }, [layerIdsKey, activeBasemap, projectionCode, layers, choropleth]);
 
   // Apply visibility changes to the live OL layers without re-mounting.
   useEffect(() => {
@@ -292,6 +376,12 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   return (
     <section className="vector-overlay">
       <div ref={hostRef} className="vector-overlay-map" />
+      {choroplethLegend ? (
+        <ChoroplethLegend
+          measureKey={choroplethLegend.measureKey}
+          classes={choroplethLegend.classes}
+        />
+      ) : null}
       <LayerControlPanel
         baseOptions={baseOptions}
         baseIdx={baseIdx}
