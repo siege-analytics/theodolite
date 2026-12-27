@@ -2,20 +2,26 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { AgentPageSpec, LayerSpec } from "@theodolite/core";
+import type {
+  AgentPageSpec,
+  FeatureCollection,
+  LayerSpec,
+  QueryResponse,
+} from "@theodolite/core";
 
 // VectorOverlayMap mounts a real OpenLayers map, which this repo's jsdom
 // cannot instantiate (same toolchain gap ChoroplethMap has -- see
 // AgentPage.test.tsx). Stub it with a marker that echoes the props AgentPage
 // passes, so the COMPOSITION (does AgentPage mount the overlay, with which
-// layers/basemap/projection) is observable without OpenLayers. The real
-// rendering + legend/toggle behaviour is covered OL-free by
-// OverlayLegend.test.tsx and geo/overlay.test.ts.
+// layers/basemap/projection, and -- #4275 -- with which choropleth base) is
+// observable without OpenLayers. The real rendering + legend/toggle behaviour
+// is covered OL-free by OverlayLegend.test.tsx and geo/overlay.test.ts.
 vi.mock("./VectorOverlayMap", () => ({
   VectorOverlayMap: (props: {
     readonly layers: readonly LayerSpec[];
     readonly basemap?: unknown;
     readonly projectionCode?: string;
+    readonly choropleth?: { readonly measureKey?: string };
   }) => (
     <div data-testid="overlay-stub">
       <span data-testid="overlay-ids">
@@ -23,8 +29,16 @@ vi.mock("./VectorOverlayMap", () => ({
       </span>
       <span data-testid="overlay-basemap">{String(props.basemap)}</span>
       <span data-testid="overlay-projection">{props.projectionCode}</span>
+      <span data-testid="overlay-choropleth">
+        {props.choropleth ? `yes:${props.choropleth.measureKey}` : "no"}
+      </span>
     </div>
   ),
+}));
+// ChoroplethMap also mounts OpenLayers; stub it so the choropleth-ONLY branch
+// (map, no layers) is observable in jsdom.
+vi.mock("./ChoroplethMap", () => ({
+  ChoroplethMap: () => <div data-testid="choropleth-stub" />,
 }));
 
 import { AgentPage } from "./AgentPage";
@@ -38,22 +52,70 @@ const samplePoint = {
   properties: {},
 };
 
+// A resolvable boundary FeatureCollection + a per-geoid value response, so the
+// combined (map + layers) render path -- which gates on features AND the map
+// dataset response -- can actually complete in a test.
+const FEATURES: FeatureCollection = {
+  type: "FeatureCollection",
+  features: [
+    {
+      type: "Feature",
+      id: "48491020106",
+      properties: { geoid: "48491020106", name: "Census Tract 201.06" },
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-97.8, 30.4],
+            [-97.6, 30.4],
+            [-97.6, 30.6],
+            [-97.8, 30.6],
+            [-97.8, 30.4],
+          ],
+        ],
+      },
+    },
+  ],
+} as unknown as FeatureCollection;
+const RESPONSE: QueryResponse = {
+  columns: [
+    { key: "geoid", type: "geoid" },
+    { key: "name", type: "string" },
+    { key: "mhi", type: "money" },
+  ],
+  rows: [{ geoid: "48491020106", name: "Census Tract 201.06", mhi: 129444 }],
+  total: 1,
+  suppression: { applied: false, rule: "k>=10", affectedRows: 0 },
+} as unknown as QueryResponse;
+
+/** A mock client whose features() + query() RESOLVE, so the combined
+ * choropleth-with-overlays render path completes. */
+function readyClient() {
+  const { client } = makeMockClient({
+    entitlement: "public",
+    queryResponse: () => RESPONSE,
+  });
+  return { ...client, features: async () => FEATURES };
+}
+
 function baseSpec(): AgentPageSpec {
   return {
     id: "market-map",
     title: "Market analytical map",
     entity: { geoid: "48491", name: "Williamson County, TX", kind: "county" },
-    geography: { level: "tract", vintage: "2022" },
+    geography: { level: "county", vintage: "2024" },
     geometryKind: "boundary",
     datasets: [
       {
         id: "mhi",
         title: "Median household income",
         query: {
-          select: [
-            { field: "acs.median_household_income", agg: "value", as: "mhi" },
-          ],
-          geography: { level: "tract", vintage: "2022" },
+          // committee.total_receipts is the default mock registry's PUBLIC field
+          // (testClient.makeRegistry) -- so the public-tier restricted-field gate
+          // keeps the select and the map dataset actually dispatches. The alias
+          // is the measure the choropleth base keys on.
+          select: [{ field: "committee.total_receipts", agg: "sum", as: "mhi" }],
+          geography: { level: "county", vintage: "2024" },
           grain: ["geoid"],
         },
       },
@@ -64,8 +126,7 @@ function baseSpec(): AgentPageSpec {
 }
 
 describe("AgentPage vector-overlay stage", () => {
-  it("mounts the overlay with the spec's layers, basemap and projection when spec.layers is present", () => {
-    const { client } = makeMockClient({ entitlement: "public" });
+  it("composites overlays ONTO the choropleth canvas (one VectorOverlayMap with a choropleth base) when both map and layers are present", async () => {
     const spec: AgentPageSpec = {
       ...baseSpec(),
       layers: {
@@ -82,8 +143,12 @@ describe("AgentPage vector-overlay stage", () => {
         ],
       },
     };
-    render(<AgentPage client={client} spec={spec} />);
-    expect(screen.getByTestId("overlay-stub")).toBeTruthy();
+    render(<AgentPage client={readyClient()} spec={spec} />);
+    // Exactly ONE overlay map, carrying the overlays AND the choropleth base --
+    // not a separate choropleth region + overlay region.
+    const stub = await screen.findByTestId("overlay-stub");
+    expect(stub).toBeTruthy();
+    expect(screen.getAllByTestId("overlay-stub")).toHaveLength(1);
     expect(screen.getByTestId("overlay-ids").textContent).toBe(
       "store,competitors",
     );
@@ -91,16 +156,15 @@ describe("AgentPage vector-overlay stage", () => {
     expect(screen.getByTestId("overlay-projection").textContent).toBe(
       "EPSG:5070",
     );
+    // The choropleth base is passed in, keyed to the map's measure.
+    expect(screen.getByTestId("overlay-choropleth").textContent).toBe(
+      "yes:mhi",
+    );
+    // The standalone ChoroplethMap region is NOT also rendered.
+    expect(screen.queryByTestId("choropleth-stub")).toBeNull();
   });
 
-  it("does NOT mount the overlay when spec.layers is absent (choropleth-only page)", () => {
-    const { client } = makeMockClient({ entitlement: "public" });
-    render(<AgentPage client={client} spec={baseSpec()} />);
-    expect(screen.queryByTestId("overlay-stub")).toBeNull();
-  });
-
-  it("falls back to the choropleth map's basemap when the overlay omits its own", () => {
-    const { client } = makeMockClient({ entitlement: "public" });
+  it("falls back to the choropleth map's basemap when the overlay omits its own", async () => {
     const spec: AgentPageSpec = {
       ...baseSpec(),
       map: { datasetId: "mhi", basemap: "osm", measureKey: "mhi" },
@@ -110,8 +174,18 @@ describe("AgentPage vector-overlay stage", () => {
         ],
       },
     };
-    render(<AgentPage client={client} spec={spec} />);
+    render(<AgentPage client={readyClient()} spec={spec} />);
+    await screen.findByTestId("overlay-stub");
     expect(screen.getByTestId("overlay-basemap").textContent).toBe("osm");
+    expect(screen.getByTestId("overlay-choropleth").textContent).toBe(
+      "yes:mhi",
+    );
+  });
+
+  it("renders the standalone choropleth (no overlay) when the page has a map but NO layers", async () => {
+    render(<AgentPage client={readyClient()} spec={baseSpec()} />);
+    await screen.findByTestId("choropleth-stub");
+    expect(screen.queryByTestId("overlay-stub")).toBeNull();
   });
 
   it("renders an overlay-only page (no map/facets/datasets) with a 'coming' placeholder and the overlay, no choropleth", () => {
@@ -131,8 +205,10 @@ describe("AgentPage vector-overlay stage", () => {
       },
     };
     render(<AgentPage client={client} spec={spec} />);
-    // Overlay present; choropleth replaced by an honest placeholder, not an error.
+    // Overlay present (its own region); choropleth replaced by an honest
+    // placeholder, not an error; no choropleth base fed to the overlay.
     expect(screen.getByTestId("overlay-stub")).toBeTruthy();
+    expect(screen.getByTestId("overlay-choropleth").textContent).toBe("no");
     expect(screen.getByText(/coming soon/i)).toBeTruthy();
     expect(screen.queryByText(/Could not load map data/i)).toBeNull();
     expect(screen.queryByText(/Loading map/i)).toBeNull();
