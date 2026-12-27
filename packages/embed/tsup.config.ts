@@ -1,5 +1,18 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
+
+// Single source of truth for the embed's semver (A9): package.json `version`.
+// Stamped into the bundle as `__THEODOLITE_EMBED_VERSION__` so the vendored
+// artifact carries a compatibility signal (see src/version.ts +
+// docs/contract/embed-public-api-v1.md).
+const pkg = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL("./package.json", import.meta.url)),
+    "utf8",
+  ),
+) as { version: string };
 
 // The consumer (a host page) loads
 // this file via <script type="module" src="..."> with no host-page wrapper
@@ -41,6 +54,13 @@ export default defineConfig({
     options.define = {
       ...options.define,
       "process.env.NODE_ENV": JSON.stringify("production"),
+      __THEODOLITE_EMBED_VERSION__: JSON.stringify(pkg.version),
+      // Substituted as a whole literal so the marker survives minification as a
+      // single greppable string (a `\`...${EMBED_VERSION}\`` template is kept as
+      // a runtime interpolation instead, which a non-executing grep can't read).
+      __THEODOLITE_EMBED_VERSION_MARKER__: JSON.stringify(
+        `THEODOLITE_EMBED_VERSION=${pkg.version}`,
+      ),
     };
   },
 });
