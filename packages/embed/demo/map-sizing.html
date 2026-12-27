@@ -188,7 +188,11 @@
             title: "Median household income",
             query: {
               select: [
-                { field: "acs.median_household_income", agg: "value", as: "mhi" },
+                {
+                  field: "acs.median_household_income",
+                  agg: "value",
+                  as: "mhi",
+                },
               ],
               geography: { level: "county", vintage: "2024" },
               grain: ["geoid"],
@@ -196,9 +200,7 @@
           },
         ],
         map: { datasetId: "mhi", basemap: "none", measureKey: "mhi" },
-        facets: [
-          { id: "top", title: "Top", kind: "topN", datasetId: "mhi" },
-        ],
+        facets: [{ id: "top", title: "Top", kind: "topN", datasetId: "mhi" }],
         layers: {
           basemap: "none",
           projectionCode: "EPSG:5070",
@@ -277,9 +279,8 @@
           // (proving choropleth base AND overlays co-render on one map, panel
           // preserved).
           composite: measure("composite-slot"),
-          compositeHasChoroplethLegend: !!compositeSlot?.querySelector(
-            ".legend-classed",
-          ),
+          compositeHasChoroplethLegend:
+            !!compositeSlot?.querySelector(".legend-classed"),
           compositeHasLayerPanel: !!compositeSlot?.querySelector(
             ".layer-control-panel",
           ),

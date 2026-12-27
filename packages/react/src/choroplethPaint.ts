@@ -13,7 +13,12 @@
  * reused here.
  */
 import type { QueryResponse } from "@theodolite/core";
-import { classIndexOf, legendClasses, quantileBreaks, valuesByGeoid } from "@theodolite/geo";
+import {
+  classIndexOf,
+  legendClasses,
+  quantileBreaks,
+  valuesByGeoid,
+} from "@theodolite/geo";
 import { interpolateBlues } from "d3-scale-chromatic";
 import Circle from "ol/style/Circle";
 import { Fill, Stroke, Style } from "ol/style";
@@ -66,9 +71,8 @@ export function paintStyle(
   const boundaries = quantileBreaks(joined.values(), CLASS_COUNT);
   const classCount = Math.max(legendClasses(boundaries).length, 1);
   const overlayMeasure = overlayResponse
-    ? overlayResponse.columns.find(
-        (c) => c.key !== "geoid" && c.key !== "name",
-      )?.key
+    ? overlayResponse.columns.find((c) => c.key !== "geoid" && c.key !== "name")
+        ?.key
     : undefined;
   const overlayJoined =
     overlayResponse && overlayMeasure

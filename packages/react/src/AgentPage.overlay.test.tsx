@@ -114,7 +114,9 @@ function baseSpec(): AgentPageSpec {
           // (testClient.makeRegistry) -- so the public-tier restricted-field gate
           // keeps the select and the map dataset actually dispatches. The alias
           // is the measure the choropleth base keys on.
-          select: [{ field: "committee.total_receipts", agg: "sum", as: "mhi" }],
+          select: [
+            { field: "committee.total_receipts", agg: "sum", as: "mhi" },
+          ],
           geography: { level: "county", vintage: "2024" },
           grain: ["geoid"],
         },
