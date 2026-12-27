@@ -23,7 +23,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      # A10 (#40): run the suite WITH coverage measurement (prints a text-summary
+      # to the CI log). Non-gating — no thresholds in vitest.config.ts — so it
+      # fails only when a test fails, exactly like `pnpm test` did.
+      - run: pnpm test:coverage
       - run: pnpm lint
       - run: pnpm format:check
 
