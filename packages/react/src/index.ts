@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 export { AgentPage } from "./AgentPage";
 export { ChoroplethMap } from "./ChoroplethMap";
+export { LayerControlPanel } from "./LayerControlPanel";
 export { QueryWorkbench } from "./QueryWorkbench";
 export { ResultBarChart } from "./ResultBarChart";
 export { ResultDotPlot } from "./ResultDotPlot";

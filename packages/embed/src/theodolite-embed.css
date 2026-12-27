@@ -80,3 +80,27 @@ theodolite-vector-overlay .choropleth {
   flex: 1 1 auto;
   min-height: 320px;
 }
+
+/* Unified layer-control PANEL (#59-F): groups the base-layer + catchment
+ * switchers and the per-layer toggle legend into one titled box beneath the
+ * map. Scoped under the custom-element tags like every rule here; purely
+ * presentational (does not size the OL target, which stays a .vector-overlay
+ * direct child above this panel). */
+theodolite-dashboard .layer-control-panel,
+theodolite-vector-overlay .layer-control-panel {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.02);
+}
+
+theodolite-dashboard .layer-control-panel-title,
+theodolite-vector-overlay .layer-control-panel-title {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+  margin-bottom: 4px;
+}
