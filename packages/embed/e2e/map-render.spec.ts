@@ -37,6 +37,9 @@ test.describe("OL render gate — maps draw in the storeminder host shapes (#45)
     ) as {
       portal: HostProbe;
       market: HostProbe;
+      composite: HostProbe;
+      compositeHasChoroplethLegend: boolean;
+      compositeHasLayerPanel: boolean;
       hostProbeOverlayHeight: number | null;
     };
 
@@ -51,7 +54,7 @@ test.describe("OL render gate — maps draw in the storeminder host shapes (#45)
       "A8: scoped rules do not size a host-page .agent-page-overlay",
     ).toBeLessThan(320);
 
-    for (const host of ["portal", "market"] as const) {
+    for (const host of ["portal", "market", "composite"] as const) {
       const m = probe[host];
       expect(m.hasCanvas, `${host}: OL canvas present`).toBe(true);
       expect(
@@ -67,5 +70,30 @@ test.describe("OL render gate — maps draw in the storeminder host shapes (#45)
         `${host}: drew non-transparent pixels (not a blank canvas)`,
       ).toBeGreaterThan(0);
     }
+
+    // #4275 co-render: the composite host draws ONE canvas carrying the
+    // choropleth base BENEATH the overlays, AND keeps the #59-F panel. The
+    // non-zero drawnPixels above already proves the canvas painted; these prove
+    // BOTH the choropleth (its classed legend) and the overlay machinery (the
+    // layer-control panel) are present together.
+    expect(
+      probe.compositeHasChoroplethLegend,
+      "composite: choropleth classed legend present (choropleth base rendered)",
+    ).toBe(true);
+    expect(
+      probe.compositeHasLayerPanel,
+      "composite: #59-F layer-control panel present (overlays preserved)",
+    ).toBe(true);
+    // The choropleth BASE actually filled the canvas: its graduated polygons
+    // cover most of the map (~13k drawn px here), whereas an overlay-only render
+    // (a single store pin) paints only tens of px. A threshold well above a
+    // pin-only count fails if the choropleth base silently stops drawing — so
+    // this is not satisfied by the overlays alone.
+    expect(
+      typeof probe.composite.drawnPixels === "number"
+        ? probe.composite.drawnPixels
+        : 0,
+      "composite: choropleth base filled the canvas (not just the overlay pin)",
+    ).toBeGreaterThan(2000);
   });
 });

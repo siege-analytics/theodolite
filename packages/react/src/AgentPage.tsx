@@ -511,25 +511,45 @@ export function AgentPage({
         ) : registryReady && !mapLevelAdvertised ? (
           <p>No map is available for this view.</p>
         ) : mapResponse && features && mapView ? (
-          <ChoroplethMap
-            features={features}
-            response={mapResponse}
-            projectionCode={projectionCode}
-            selectedGeoid={selectedGeoid}
-            mapView={mapView}
-            onSelect={setSelectedGeoid}
-          />
+          // #4275: when the page ALSO carries vector overlays, draw them ON the
+          // choropleth canvas (choropleth BENEATH the overlays) via one
+          // VectorOverlayMap — keeping its #59-F layer-control panel — instead of
+          // a separate overlay region. A choropleth-only page keeps ChoroplethMap.
+          spec.layers ? (
+            <VectorOverlayMap
+              choropleth={{
+                features,
+                response: mapResponse,
+                measureKey: spec.map.measureKey,
+              }}
+              layers={spec.layers.layers}
+              basemap={spec.layers.basemap ?? spec.map.basemap ?? "none"}
+              projectionCode={spec.layers.projectionCode ?? projectionCode}
+            />
+          ) : (
+            <ChoroplethMap
+              features={features}
+              response={mapResponse}
+              projectionCode={projectionCode}
+              selectedGeoid={selectedGeoid}
+              mapView={mapView}
+              onSelect={setSelectedGeoid}
+            />
+          )
         ) : datasetErrors[spec.map.datasetId] !== undefined ? (
           <p role="alert">Could not load map data.</p>
         ) : (
           <p>Loading map...</p>
         )}
       </div>
-      {spec.layers ? (
+      {spec.layers && spec.map === undefined ? (
+        // Overlay-ONLY page (no choropleth stage): the overlay is its own region.
+        // When a choropleth map IS present, the overlays are composited onto that
+        // canvas above (#4275), so this separate region is intentionally omitted.
         <div className="agent-page-overlay">
           <VectorOverlayMap
             layers={spec.layers.layers}
-            basemap={spec.layers.basemap ?? spec.map?.basemap ?? "none"}
+            basemap={spec.layers.basemap ?? "none"}
             projectionCode={spec.layers.projectionCode ?? projectionCode}
           />
         </div>

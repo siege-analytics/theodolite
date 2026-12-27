@@ -6,18 +6,15 @@ import type {
   QueryResponse,
 } from "@theodolite/core";
 import {
-  classIndexOf,
   ensureEqualArea,
   extentOf,
   firstMeasureKey,
-  formatClassInterval,
   hoverLabel,
   legendClasses,
   quantileBreaks,
   resolveMeasureKey,
   valuesByGeoid,
 } from "@theodolite/geo";
-import { interpolateBlues } from "d3-scale-chromatic";
 import GeoJSON from "ol/format/GeoJSON";
 import type BaseLayer from "ol/layer/Base";
 import VectorLayer from "ol/layer/Vector";
@@ -25,99 +22,11 @@ import OlMap from "ol/Map";
 import Overlay from "ol/Overlay";
 import { get as getProjection } from "ol/proj";
 import VectorSource from "ol/source/Vector";
-import Circle from "ol/style/Circle";
-import { Fill, Stroke, Style } from "ol/style";
 import View from "ol/View";
 import "ol/ol.css";
 import { basemapTileLayer } from "./basemapTileLayer";
-
-function withAlpha(color: string, alpha: number): string {
-  if (color.startsWith("rgba(")) {
-    return color;
-  }
-  if (color.startsWith("rgb(")) {
-    return color.replace("rgb(", "rgba(").replace(")", `, ${alpha})`);
-  }
-  return color;
-}
-
-// Number of quantile (equal-count) classes the choropleth shades into. Five is
-// the long-standing default for sequential thematic maps and matches the class
-// count the legend renders.
-const CLASS_COUNT = 5;
-// Dedicated "No data" colour: a neutral slate, deliberately OUTSIDE the blues
-// ramp so an un-valued geography never reads as "lowest value" (the honesty
-// contract). Both the fill and the legend row use this exact colour.
-const NO_DATA_COLOR = "rgba(148, 163, 184, 0.5)";
-
-/** Discrete swatch colour for class `index` of `total` -- a sample of the
- * sequential Blues ramp at the class midpoint, so the legend swatch and the map
- * fill for a class are identical. */
-function classColor(index: number, total: number): string {
-  const t = total <= 1 ? 0.6 : (index + 0.5) / total;
-  return interpolateBlues(t);
-}
-
-const formatMeasure = (n: number): string =>
-  Math.round(n).toLocaleString("en-US");
-
-function paintStyle(
-  response: QueryResponse,
-  overlayResponse: QueryResponse | undefined,
-  selectedGeoid: string | undefined,
-  measure: string | undefined,
-) {
-  const joined = measure
-    ? valuesByGeoid(response, measure)
-    : new Map<string, number>();
-  const boundaries = quantileBreaks(joined.values(), CLASS_COUNT);
-  const classCount = Math.max(legendClasses(boundaries).length, 1);
-  const overlayMeasure = overlayResponse
-    ? firstMeasureKey(overlayResponse)
-    : undefined;
-  const overlayJoined =
-    overlayResponse && overlayMeasure
-      ? valuesByGeoid(overlayResponse, overlayMeasure)
-      : undefined;
-  return (feature: {
-    get: (key: string) => unknown;
-    getGeometry?: () => { getType: () => string } | undefined;
-  }) => {
-    const geoid = String(feature.get("geoid") ?? "");
-    const value = joined.get(geoid);
-    const classIndex =
-      value === undefined ? -1 : classIndexOf(value, boundaries);
-    // A valued geography is painted its class colour; an un-valued one (or an
-    // out-of-range value) is the dedicated No-data slate, never a value band.
-    const fill =
-      classIndex >= 0
-        ? withAlpha(classColor(classIndex, classCount), 0.78)
-        : NO_DATA_COLOR;
-    const selected = geoid === selectedGeoid;
-    const overlayValue = overlayJoined?.get(geoid);
-    const stroke = new Stroke({
-      color: selected
-        ? "#111"
-        : overlayValue === undefined
-          ? "#334"
-          : "#c2410c",
-      width: selected ? 3 : overlayValue === undefined ? 1 : 3,
-    });
-    if (feature.getGeometry?.()?.getType() === "Point") {
-      return new Style({
-        image: new Circle({
-          radius: selected ? 10 : 7,
-          fill: new Fill({ color: fill }),
-          stroke,
-        }),
-      });
-    }
-    return new Style({
-      fill: new Fill({ color: fill }),
-      stroke,
-    });
-  };
-}
+import { ChoroplethLegend } from "./ChoroplethLegend";
+import { CLASS_COUNT, paintStyle } from "./choroplethPaint";
 
 export const ChoroplethMap = memo(function ChoroplethMap({
   features,
@@ -282,87 +191,13 @@ export const ChoroplethMap = memo(function ChoroplethMap({
   return (
     <section>
       <div ref={hostRef} className="choropleth" />
-      {classes.length && measureKey ? (
-        <div
-          className="legend legend-classed"
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "6px 14px",
-            marginTop: 8,
-            fontSize: 12,
-            lineHeight: 1.4,
-          }}
-        >
-          <span className="legend-measure" style={{ fontWeight: 600 }}>
-            {measureKey}
-          </span>
-          <ul
-            className="legend-classes"
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "4px 12px",
-              margin: 0,
-              padding: 0,
-              listStyle: "none",
-            }}
-          >
-            {classes.map((cls, index) => (
-              <li
-                key={`${cls.min}-${cls.max}-${index}`}
-                className="legend-class"
-                style={{ display: "flex", alignItems: "center", gap: 6 }}
-              >
-                <i
-                  className="legend-swatch"
-                  aria-hidden="true"
-                  style={{
-                    display: "inline-block",
-                    width: 14,
-                    height: 14,
-                    borderRadius: 3,
-                    background: classColor(index, classes.length),
-                  }}
-                />
-                <span className="legend-interval">
-                  {formatClassInterval(cls, formatMeasure)}
-                </span>
-              </li>
-            ))}
-            <li
-              className="legend-class legend-nodata"
-              style={{ display: "flex", alignItems: "center", gap: 6 }}
-            >
-              <i
-                className="legend-swatch"
-                aria-hidden="true"
-                style={{
-                  display: "inline-block",
-                  width: 14,
-                  height: 14,
-                  borderRadius: 3,
-                  background: NO_DATA_COLOR,
-                }}
-              />
-              <span className="legend-interval">No data</span>
-            </li>
-          </ul>
-          {overlayDomain ? (
-            <span className="legend-overlay">
-              {`Orange outline ${formatMeasure(overlayDomain[0])} – ${formatMeasure(overlayDomain[1])} (${overlayTitle ?? overlayKey})`}
-            </span>
-          ) : null}
-        </div>
-      ) : (
-        <p className="legend" style={{ marginTop: 8, fontSize: 12 }}>
-          No numeric values to color
-          {overlayDomain
-            ? ` · Orange outline ${formatMeasure(overlayDomain[0])} – ${formatMeasure(overlayDomain[1])} (${overlayTitle ?? overlayKey})`
-            : ""}
-        </p>
-      )}
+      <ChoroplethLegend
+        measureKey={measureKey}
+        classes={classes}
+        overlayDomain={overlayDomain}
+        overlayTitle={overlayTitle}
+        overlayKey={overlayKey}
+      />
     </section>
   );
 });
