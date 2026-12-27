@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { FeatureCollection, QueryResponse } from "@theodolite/core";
 import { topNRows } from "@theodolite/query";
+import { ResultExportButtons } from "./ResultExportButtons";
 import { ResultTable } from "./ResultTable";
 import { SuppressionNotice } from "./SuppressionNotice";
 
@@ -89,6 +90,17 @@ export function ResultTopNPanel({
             Table view &rarr;
           </button>
         ) : null}
+        {/* #4a: the CSV/GeoJSON export lived only inside ResultTable (one
+            "Table view" drill-down away on an AgentPage facet). Surface it here
+            on the collapsed panel too, through the SAME ResultExportButtons
+            (same omitCsvKeys gate), so it is reachable without expanding. */}
+        <ResultExportButtons
+          className="topn-export"
+          response={response}
+          omitCsvKeys={omitCsvKeys}
+          features={features}
+          exportFormats={exportFormats}
+        />
       </p>
       <ol className="topn-list">
         {rows.map((row) => {

@@ -20,6 +20,8 @@ vi.mock("./VectorOverlayMap", () => ({
   VectorOverlayMap: (props: {
     readonly layers: readonly LayerSpec[];
     readonly basemap?: unknown;
+    readonly basemapOptions?: readonly { readonly label: string }[];
+    readonly catchmentOptions?: readonly { readonly label: string }[];
     readonly projectionCode?: string;
     readonly choropleth?: { readonly measureKey?: string };
   }) => (
@@ -31,6 +33,16 @@ vi.mock("./VectorOverlayMap", () => ({
       <span data-testid="overlay-projection">{props.projectionCode}</span>
       <span data-testid="overlay-choropleth">
         {props.choropleth ? `yes:${props.choropleth.measureKey}` : "no"}
+      </span>
+      <span data-testid="overlay-basemap-opts">
+        {props.basemapOptions
+          ? props.basemapOptions.map((o) => o.label).join(",")
+          : "undefined"}
+      </span>
+      <span data-testid="overlay-catchment-opts">
+        {props.catchmentOptions
+          ? props.catchmentOptions.map((o) => o.label).join(",")
+          : "undefined"}
       </span>
     </div>
   ),
@@ -166,6 +178,44 @@ describe("AgentPage vector-overlay stage", () => {
     expect(screen.queryByTestId("choropleth-stub")).toBeNull();
   });
 
+  it("forwards basemapOptions + catchmentOptions to the composite VectorOverlayMap so the #59-C switchers render (wiring gap fix, Dheeraj eyeball 2026-12-27)", async () => {
+    const spec: AgentPageSpec = {
+      ...baseSpec(),
+      layers: {
+        basemap: "none",
+        projectionCode: "EPSG:3857",
+        layers: [
+          { id: "store", label: "Store", kind: "point", geojson: samplePoint },
+          {
+            id: "catchment",
+            label: "Trade area",
+            kind: "polygon",
+            geojson: samplePoint,
+          },
+        ],
+        basemapOptions: [
+          {
+            label: "Streets",
+            basemap: {
+              kind: "vector-style",
+              styleUrl: "/static/basemap/style.json",
+            },
+          },
+          { label: "None", basemap: "none" },
+        ],
+        catchmentOptions: [{ label: "Trade area", layerId: "catchment" }],
+      },
+    };
+    render(<AgentPage client={readyClient()} spec={spec} />);
+    await screen.findByTestId("overlay-stub");
+    expect(screen.getByTestId("overlay-basemap-opts").textContent).toBe(
+      "Streets,None",
+    );
+    expect(screen.getByTestId("overlay-catchment-opts").textContent).toBe(
+      "Trade area",
+    );
+  });
+
   it("falls back to the choropleth map's basemap when the overlay omits its own", async () => {
     const spec: AgentPageSpec = {
       ...baseSpec(),
@@ -204,6 +254,16 @@ describe("AgentPage vector-overlay stage", () => {
         layers: [
           { id: "store", label: "Store", kind: "point", geojson: samplePoint },
         ],
+        basemapOptions: [
+          {
+            label: "Streets",
+            basemap: {
+              kind: "vector-style",
+              styleUrl: "/static/basemap/style.json",
+            },
+          },
+          { label: "None", basemap: "none" },
+        ],
       },
     };
     render(<AgentPage client={client} spec={spec} />);
@@ -211,6 +271,10 @@ describe("AgentPage vector-overlay stage", () => {
     // placeholder, not an error; no choropleth base fed to the overlay.
     expect(screen.getByTestId("overlay-stub")).toBeTruthy();
     expect(screen.getByTestId("overlay-choropleth").textContent).toBe("no");
+    // The #59-C basemap switcher options reach the overlay-only map too.
+    expect(screen.getByTestId("overlay-basemap-opts").textContent).toBe(
+      "Streets,None",
+    );
     expect(screen.getByText(/coming soon/i)).toBeTruthy();
     expect(screen.queryByText(/Could not load map data/i)).toBeNull();
     expect(screen.queryByText(/Loading map/i)).toBeNull();

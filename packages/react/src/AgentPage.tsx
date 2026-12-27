@@ -524,6 +524,14 @@ export function AgentPage({
               }}
               layers={spec.layers.layers}
               basemap={spec.layers.basemap ?? spec.map.basemap ?? "none"}
+              // Conditional spread (not a raw pass): under exactOptionalPropertyTypes
+              // an explicit `undefined` is not assignable to these optional props.
+              {...(spec.layers.basemapOptions
+                ? { basemapOptions: spec.layers.basemapOptions }
+                : {})}
+              {...(spec.layers.catchmentOptions
+                ? { catchmentOptions: spec.layers.catchmentOptions }
+                : {})}
               projectionCode={spec.layers.projectionCode ?? projectionCode}
             />
           ) : (
@@ -550,6 +558,12 @@ export function AgentPage({
           <VectorOverlayMap
             layers={spec.layers.layers}
             basemap={spec.layers.basemap ?? "none"}
+            {...(spec.layers.basemapOptions
+              ? { basemapOptions: spec.layers.basemapOptions }
+              : {})}
+            {...(spec.layers.catchmentOptions
+              ? { catchmentOptions: spec.layers.catchmentOptions }
+              : {})}
             projectionCode={spec.layers.projectionCode ?? projectionCode}
           />
         </div>
