@@ -61,7 +61,8 @@ export type PanelKind =
   | "histogram"
   | "dotPlot"
   | "facetGrid"
-  | "statusPanel";
+  | "statusPanel"
+  | "waveTrend";
 
 /** The geometry a vector-overlay layer draws as. */
 export type LayerKind = "point" | "line" | "polygon";

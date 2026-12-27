@@ -11,6 +11,7 @@ export {
   type StatusPanelModel,
   type StatusTile,
 } from "./statusPanel";
+export { waveTrendOption } from "./waveTrend";
 export { roseOption } from "./rose";
 export { sankeyOption, type SankeyLink, type SankeyNode } from "./sankey";
 export { scatterData, scatterOption, type ScatterDatum } from "./scatter";
