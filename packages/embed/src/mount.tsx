@@ -105,6 +105,9 @@ export function mountVectorOverlay(
       {...(options.basemapOptions !== undefined
         ? { basemapOptions: options.basemapOptions }
         : {})}
+      {...(options.catchmentOptions !== undefined
+        ? { catchmentOptions: options.catchmentOptions }
+        : {})}
       {...(options.projectionCode !== undefined
         ? { projectionCode: options.projectionCode }
         : {})}
