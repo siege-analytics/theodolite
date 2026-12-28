@@ -33,8 +33,12 @@ export {
 export type {
   AgentEntityRef,
   AgentFacetSpec,
+  AgentMapSelectorSpec,
   AgentMapSpec,
+  AgentMapViewOptionSpec,
   AgentPageSpec,
+  AnalyticalVariableSpec,
+  AnalyticalViewSpec,
   BasemapId,
   BasemapOption,
   CatchmentOption,

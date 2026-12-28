@@ -2,12 +2,18 @@
 import { createRoot } from "react-dom/client";
 import type {
   AgentPageSpec,
+  AnalyticalViewSpec,
   DashboardSpec,
   DataSourceClientLike,
   MultiLayerMapSpec,
 } from "@theodolite/core";
 import { DataSourceClient } from "@theodolite/core";
-import { AgentPage, QueryWorkbench, VectorOverlayMap } from "@theodolite/react";
+import {
+  AgentPage,
+  AnalyticalView,
+  QueryWorkbench,
+  VectorOverlayMap,
+} from "@theodolite/react";
 import "react-querybuilder/dist/query-builder.css";
 // Sizes the OL map hosts so they fill their outer element instead of
 // collapsing to 0px (blank map). injectStyle (tsup) inlines this into the
@@ -41,6 +47,7 @@ export interface MountOptions {
   readonly createClient?: DataSourceClientFactory | undefined;
   readonly dashboardSpec?: DashboardSpec | undefined;
   readonly agentPageSpec?: AgentPageSpec | undefined;
+  readonly analyticalViewSpec?: AnalyticalViewSpec | undefined;
 }
 
 const plainClientFactory: DataSourceClientFactory = (
@@ -127,7 +134,9 @@ export function mount(el: HTMLElement, options: MountOptions): () => void {
   // does not re-derive that invariant, it just applies it, so this branch
   // is the single place the precedence is enforced regardless of caller).
   root.render(
-    options.agentPageSpec ? (
+    options.analyticalViewSpec ? (
+      <AnalyticalView client={client} spec={options.analyticalViewSpec} />
+    ) : options.agentPageSpec ? (
       <AgentPage client={client} spec={options.agentPageSpec} />
     ) : (
       <QueryWorkbench client={client} initialSpec={options.dashboardSpec} />

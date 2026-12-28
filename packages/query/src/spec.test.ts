@@ -875,6 +875,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
     maxZoom: true,
     measureKey: true,
     measure2: true,
+    center: true,
   } satisfies Record<keyof MapViewSpec, true>;
 
   // A panel with EVERY optional PanelSpec field populated with a valid value.
@@ -893,6 +894,7 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
       maxZoom: 12,
       measureKey: "total",
       measure2: "income",
+      center: [-97.7, 30.3],
     },
     layout: { x: 0, y: 0, w: 4, h: 3 },
     scatter: { xKey: "income", yKey: "total" },
@@ -955,6 +957,46 @@ describe("untrusted-JSON validator drift guard (arch-review #41)", () => {
     expect(mapView?.zoom).toBe(6);
     expect(mapView?.minZoom).toBe(3);
     expect(mapView?.maxZoom).toBe(12);
+    expect(mapView?.center).toEqual([-97.7, 30.3]);
+  });
+
+  it("drops a center that is not a finite [lon, lat] pair", () => {
+    // Partial/NaN/wrong-arity centers are dropped wholesale (a half-center is
+    // meaningless to the OL view) while the rest of the mapView survives.
+    for (const bad of [
+      [-97.7],
+      [-97.7, 30.3, 1],
+      [-97.7, Number.NaN],
+      ["-97.7", 30.3],
+      "nope",
+    ]) {
+      const panel = dashboardFromUnknown({
+        id: "p",
+        title: "T",
+        datasets: [
+          {
+            id: "primary",
+            title: "C",
+            query: specFromParts({
+              registry,
+              geography: { level: "county", vintage: "2024" },
+              limit: 5,
+            }),
+          },
+        ],
+        panels: [
+          {
+            id: "p",
+            title: "T",
+            kind: "map",
+            datasetId: "primary",
+            mapView: { basemap: "osm", center: bad },
+          },
+        ],
+      })?.panels[0];
+      expect(panel?.mapView).toBeDefined();
+      expect(panel?.mapView?.center).toBeUndefined();
+    }
   });
 });
 

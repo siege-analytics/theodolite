@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import { describe, expect, it } from "vitest";
 import type {
+  AgentMapSelectorSpec,
+  AgentMapViewOptionSpec,
   AgentPageSpec,
   LayerSpec,
   MultiLayerMapSpec,
@@ -33,6 +35,21 @@ const LAYER_SPEC_KEYS = {
 } satisfies Record<keyof LayerSpec, true>;
 void MULTI_LAYER_MAP_KEYS;
 void LAYER_SPEC_KEYS;
+
+// #41-style drift guard for the #81 mapSelector specs: these fail to COMPILE
+// if a field is added to / removed from AgentMapSelectorSpec or
+// AgentMapViewOptionSpec without updating mapSelectorFromUnknown (the untrusted
+// validator) and the round-trip assertion below.
+const MAP_SELECTOR_KEYS = {
+  options: true,
+  label: true,
+  defaultOptionId: true,
+} satisfies Record<keyof AgentMapSelectorSpec, true>;
+const MAP_VIEW_OPTION_KEYS = {
+  id: true,
+  label: true,
+  map: true,
+} satisfies Record<keyof AgentMapViewOptionSpec, true>;
 
 const samplePoint = {
   type: "Feature",
@@ -644,5 +661,138 @@ describe("agentPageFromUnknown", () => {
         url: "/basemap/{z}/{x}/{y}.png",
       });
     });
+  });
+});
+
+describe("agentPageFromUnknown mapSelector (#81)", () => {
+  function selectorSpec(mapSelector: unknown): Record<string, unknown> {
+    const input = baseSpec();
+    input["mapSelector"] = mapSelector;
+    return input;
+  }
+
+  const validSelector = {
+    label: "Measure",
+    defaultOptionId: "total",
+    options: [
+      {
+        id: "total",
+        label: "Total contributions",
+        map: {
+          datasetId: "map",
+          basemap: "osm",
+          measureKey: "contributions_amount",
+        },
+      },
+      { id: "byGeo", label: "By geography", map: { datasetId: "geographies" } },
+    ],
+  };
+
+  it("validates a well-formed mapSelector, carrying EVERY field (drift guard)", () => {
+    const spec = agentPageFromUnknown(
+      selectorSpec(validSelector),
+    ) as AgentPageSpec;
+    expect(spec.mapSelector).toBeDefined();
+    // #41 round-trip: every AgentMapSelectorSpec / AgentMapViewOptionSpec field
+    // must survive the untrusted-JSON path (regression guard against a new
+    // field being silently dropped by mapSelectorFromUnknown).
+    for (const key of Object.keys(MAP_SELECTOR_KEYS)) {
+      expect(spec.mapSelector).toHaveProperty(key);
+    }
+    for (const key of Object.keys(MAP_VIEW_OPTION_KEYS)) {
+      expect(spec.mapSelector?.options[0]).toHaveProperty(key);
+    }
+    expect(spec.mapSelector?.label).toBe("Measure");
+    expect(spec.mapSelector?.defaultOptionId).toBe("total");
+    expect(spec.mapSelector?.options.map((option) => option.id)).toEqual([
+      "total",
+      "byGeo",
+    ]);
+    expect(spec.mapSelector?.options[0]?.map).toEqual({
+      datasetId: "map",
+      basemap: "osm",
+      measureKey: "contributions_amount",
+    });
+  });
+
+  it("drops an option whose map references a missing dataset", () => {
+    const spec = agentPageFromUnknown(
+      selectorSpec({
+        options: [
+          { id: "ok", label: "OK", map: { datasetId: "map" } },
+          { id: "ghost", label: "Ghost", map: { datasetId: "nope" } },
+        ],
+      }),
+    ) as AgentPageSpec;
+    expect(spec.mapSelector?.options.map((option) => option.id)).toEqual([
+      "ok",
+    ]);
+  });
+
+  it("drops the whole selector when no option survives, keeping the static map", () => {
+    const spec = agentPageFromUnknown(
+      selectorSpec({
+        options: [{ id: "ghost", label: "Ghost", map: { datasetId: "nope" } }],
+      }),
+    ) as AgentPageSpec;
+    expect(spec.mapSelector).toBeUndefined();
+    // The page itself still validates off its static map + surviving facet.
+    expect(spec.map).toEqual({ datasetId: "map", basemap: "osm" });
+  });
+
+  it("drops a defaultOptionId that names no surviving option", () => {
+    const spec = agentPageFromUnknown(
+      selectorSpec({
+        defaultOptionId: "gone",
+        options: [{ id: "ok", label: "OK", map: { datasetId: "map" } }],
+      }),
+    ) as AgentPageSpec;
+    expect(spec.mapSelector?.defaultOptionId).toBeUndefined();
+    expect(spec.mapSelector?.options.map((option) => option.id)).toEqual([
+      "ok",
+    ]);
+  });
+
+  it("ignores a mapSelector that is not an object or carries no options array", () => {
+    expect(
+      (agentPageFromUnknown(selectorSpec("nope")) as AgentPageSpec).mapSelector,
+    ).toBeUndefined();
+    expect(
+      (agentPageFromUnknown(selectorSpec({ label: "x" })) as AgentPageSpec)
+        .mapSelector,
+    ).toBeUndefined();
+  });
+
+  it("drops an option missing id or label (fail-individually)", () => {
+    const spec = agentPageFromUnknown(
+      selectorSpec({
+        options: [
+          { label: "No id", map: { datasetId: "map" } },
+          { id: "ok", label: "OK", map: { datasetId: "map" } },
+        ],
+      }),
+    ) as AgentPageSpec;
+    expect(spec.mapSelector?.options.map((option) => option.id)).toEqual([
+      "ok",
+    ]);
+  });
+
+  it("resolves to undefined on an overlay-only page (no datasets to reference)", () => {
+    const input: Record<string, unknown> = {
+      id: "ov",
+      title: "Overlay",
+      entity: { geoid: "G" },
+      geography: { level: "county", vintage: "2024" },
+      datasets: [],
+      layers: {
+        layers: [{ id: "s", label: "S", kind: "point", geojson: samplePoint }],
+      },
+      mapSelector: {
+        options: [{ id: "ok", label: "OK", map: { datasetId: "map" } }],
+      },
+    };
+    const spec = agentPageFromUnknown(input) as AgentPageSpec;
+    expect(spec).toBeDefined();
+    expect(spec.mapSelector).toBeUndefined();
   });
 });

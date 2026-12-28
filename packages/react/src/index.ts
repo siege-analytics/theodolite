@@ -1,8 +1,27 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+export { AgentMapSelector } from "./AgentMapSelector";
 export { AgentPage } from "./AgentPage";
+export { AnalyticalView } from "./AnalyticalView";
 export { BivariateLegend } from "./BivariateLegend";
 export { ChoroplethMap } from "./ChoroplethMap";
 export { LayerControlPanel } from "./LayerControlPanel";
+export { MapExportControl } from "./MapExportControl";
+export {
+  buildMapShareLink,
+  collectMapCanvases,
+  compositeMapCanvas,
+  decodeMapViewToken,
+  downloadMapPng,
+  downloadText,
+  encodeMapView,
+  featureCollectionToGeoJson,
+  layersToGeoJson,
+  mapContainerToPngDataUrl,
+  mapGeoJson,
+  MAP_VIEW_SHARE_PARAM,
+  readMapViewFromUrl,
+  triggerDownload,
+} from "./mapExport";
 export { QueryWorkbench } from "./QueryWorkbench";
 export { ResultBarChart } from "./ResultBarChart";
 export { ResultDotPlot } from "./ResultDotPlot";

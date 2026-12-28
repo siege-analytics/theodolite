@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 import type {
   AgentPageSpec,
+  AnalyticalViewSpec,
   DashboardSpec,
   DataSourceClientLike,
   MultiLayerMapSpec,
 } from "@theodolite/core";
 import {
   agentPageFromUnknown,
+  analyticalViewFromUnknown,
   dashboardFromUnknown,
   multiLayerMapSpecFromUnknown,
 } from "@theodolite/query";
@@ -40,36 +42,46 @@ export function overlaySpecFromRawJson(
 
 /**
  * Parse the raw `dashboard-spec` attribute JSON into whichever spec shape it
- * matches: `AgentPageSpec` and `DashboardSpec`
- * are mutually exclusive on required fields (`entity`/`map`/`facets` vs.
- * `panels`), so a well-formed payload can only ever validate against one --
- * `agentPageFromUnknown` is tried first purely so the (rare, currently
- * hypothetical) case of a payload satisfying both shapes' required fields
- * has a single, documented, tested winner (AgentPage) rather than depending
- * on statement order alone. Malformed JSON or a payload matching neither
- * shape returns both fields undefined, which `mount()` renders as today's
- * blank QueryWorkbench fallback.
+ * matches: `AgentPageSpec`, `AnalyticalViewSpec` and `DashboardSpec` are
+ * mutually exclusive on required fields (`entity`/`map`/`facets` vs.
+ * `vizKinds`+`variables` vs. `panels`), so a well-formed payload can only ever
+ * validate against one -- they are tried in a fixed, documented, tested order
+ * (AgentPage, then AnalyticalView, then Dashboard) so the (rare, currently
+ * hypothetical) case of a payload satisfying more than one shape's required
+ * fields has a single winner rather than depending on statement order alone.
+ * Malformed JSON or a payload matching none returns all fields undefined,
+ * which `mount()` renders as today's blank QueryWorkbench fallback.
  */
 export function specsFromRawJson(raw: string | null): {
   readonly dashboardSpec: DashboardSpec | undefined;
   readonly agentPageSpec: AgentPageSpec | undefined;
+  readonly analyticalViewSpec: AnalyticalViewSpec | undefined;
 } {
+  const none = {
+    dashboardSpec: undefined,
+    agentPageSpec: undefined,
+    analyticalViewSpec: undefined,
+  };
   if (!raw) {
-    return { dashboardSpec: undefined, agentPageSpec: undefined };
+    return none;
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { dashboardSpec: undefined, agentPageSpec: undefined };
+    return none;
   }
   const agentPageSpec = agentPageFromUnknown(parsed);
   if (agentPageSpec) {
-    return { dashboardSpec: undefined, agentPageSpec };
+    return { ...none, agentPageSpec };
+  }
+  const analyticalViewSpec = analyticalViewFromUnknown(parsed);
+  if (analyticalViewSpec) {
+    return { ...none, analyticalViewSpec };
   }
   return {
+    ...none,
     dashboardSpec: dashboardFromUnknown(parsed),
-    agentPageSpec: undefined,
   };
 }
 
@@ -148,9 +160,8 @@ export function defineTheodoliteDashboard(): void {
         if (!dataSourceUrl) {
           return;
         }
-        const { dashboardSpec, agentPageSpec } = specsFromRawJson(
-          this.getAttribute("dashboard-spec"),
-        );
+        const { dashboardSpec, agentPageSpec, analyticalViewSpec } =
+          specsFromRawJson(this.getAttribute("dashboard-spec"));
         // Prefer the non-reflected `authToken` PROPERTY over the `auth-token`
         // ATTRIBUTE. A token in a reflected DOM attribute is readable by any
         // script/extension on the page and serializes into any HTML snapshot
@@ -162,6 +173,7 @@ export function defineTheodoliteDashboard(): void {
           dataSourceUrl,
           dashboardSpec,
           agentPageSpec,
+          analyticalViewSpec,
           authToken,
           ...(this.client ? { client: this.client } : {}),
           ...(this.createClient ? { createClient: this.createClient } : {}),

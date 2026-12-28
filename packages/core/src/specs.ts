@@ -229,6 +229,14 @@ export interface MapViewSpec {
    * ramp. Absent → ordinary single-measure choropleth.
    */
   readonly measure2?: string | undefined;
+  /**
+   * Optional map CENTER as `[longitude, latitude]` in EPSG:4326 (lon first,
+   * matching GeoJSON axis order). Carried so a shareable map view (#82) can
+   * restore WHERE the map is centred, alongside `zoom`. Absent → the renderer
+   * keeps its default fit-to-extent behaviour (unchanged). A host that captures
+   * the live pan position supplies it; a curated spec may hard-code it.
+   */
+  readonly center?: readonly [number, number];
 }
 
 export interface PanelLayout {
@@ -332,6 +340,51 @@ export interface AgentMapSpec {
   readonly measureKey?: string;
 }
 
+/**
+ * One author-curated choice in an {@link AgentMapSelectorSpec}: a visitor-
+ * facing label plus the choropleth {@link AgentMapSpec} stage it shows when
+ * selected. The `map` references a dataset the page already curates in
+ * `AgentPageSpec.datasets` (the validator enforces that referential integrity
+ * exactly like `AgentPageSpec.map`), so an option can only ever point at a
+ * dataset/measure the page author already declared -- it is NOT a free-form
+ * query builder and opens no new query/column surface. This is the bounded,
+ * read-only middle ground between the chrome-free `AgentPage` (no choice) and
+ * the full `QueryWorkbench` analyst editor (arbitrary queries): a visitor picks
+ * WHICH curated measure/dataset the map shows, nothing more.
+ */
+export interface AgentMapViewOptionSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly map: AgentMapSpec;
+}
+
+/**
+ * An OPTIONAL, author-curated measure/dataset selector for the choropleth map
+ * stage of an {@link AgentPageSpec} (`AgentPageSpec.mapSelector`). It turns the
+ * otherwise fixed `AgentPage` map into a visitor-facing interactive surface:
+ * the host author lists a small menu of {@link AgentMapViewOptionSpec} choices
+ * and the rendered page shows a `<select>` so a visitor can switch WHICH
+ * curated choropleth (measure/dataset) is displayed. Every datasets the options
+ * reference are already fetched up front by `AgentPage`, so switching is an
+ * instant client-side re-render against already-gated data -- it dispatches no
+ * new query and cannot widen the response/column set beyond what the page
+ * already requested.
+ *
+ * `defaultOptionId` selects the initially-shown option; when absent (or not
+ * resolving to a real option) the first option is used. When `mapSelector` is
+ * present its active option REPLACES `AgentPageSpec.map` as the rendered
+ * choropleth stage. `mapSelector` AUGMENTS a static `map` rather than
+ * supplanting it: a dataset-bearing page still carries a static `map` (the
+ * validator requires one, and it is the non-interactive fallback a host that
+ * ignores the selector still renders), and the selector layers visitor choice
+ * on top.
+ */
+export interface AgentMapSelectorSpec {
+  readonly options: readonly AgentMapViewOptionSpec[];
+  readonly label?: string;
+  readonly defaultOptionId?: string;
+}
+
 export interface AgentPageSpec {
   readonly id: string;
   readonly title: string;
@@ -347,6 +400,17 @@ export interface AgentPageSpec {
    * requires `datasets` and a resolvable `map.datasetId`.
    */
   readonly map?: AgentMapSpec;
+  /**
+   * OPTIONAL author-curated measure/dataset selector for the choropleth stage
+   * (see {@link AgentMapSelectorSpec}). When present, the rendered page exposes
+   * a visitor-facing `<select>` and the active option's `map` REPLACES the
+   * static `map` above as the rendered choropleth stage. The static `map`
+   * remains required on a dataset-bearing page and is the non-interactive
+   * fallback (a host that ignores the selector renders it); `mapSelector`
+   * layers visitor choice on top. Absent `mapSelector` leaves the page
+   * behaving exactly as before.
+   */
+  readonly mapSelector?: AgentMapSelectorSpec;
   /**
    * Facet panels (top-N / timeline). OPTIONAL and may be absent/empty on an
    * overlay-only page (which has no datasets to facet).
@@ -370,5 +434,55 @@ export interface AgentPageSpec {
    * `/query`. A malformed `layers` block is dropped; if it was the page's only
    * stage the page is rejected, otherwise the choropleth still renders.
    */
+  readonly layers?: MultiLayerMapSpec;
+}
+
+/** One selectable variable (measure) in an {@link AnalyticalViewSpec}: a
+ * host-curated label plus the response-column `key` the renderer colours/plots
+ * by. The view's `dataset.query` must SELECT every variable's column so the
+ * switch is a client-side re-render against already-fetched data. */
+export interface AnalyticalVariableSpec {
+  readonly key: string;
+  readonly label: string;
+}
+
+/**
+ * Config for a single, curated, INTERACTIVE analytical view (m-viz-switch /
+ * sm#4206 v3): ONE subject dataset shown through a user-chosen VIZ TYPE
+ * (`vizKinds` — e.g. a thematic map ↔ bar ↔ table ↔ rose ↔ histogram ↔
+ * scatter) for a user-chosen VARIABLE (`variables`). Distinct from the
+ * `AgentPageSpec` (a fixed map + facets) and the free-form `DashboardSpec`
+ * grid: it is ONE primary view with a viz-type switcher + variable picker (the
+ * "chart selector"/"variable selector" asks), rendered read-only through the
+ * existing per-kind renderers (`PanelTile`) — NOT the `QueryWorkbench` analyst
+ * editor, and NOT a multi-panel grid. `breaks`/colour controls layer on top as
+ * a follow-on (they style the chosen viz, not this composition).
+ *
+ * The data path mirrors `AgentPage`: the client resolves registry/capabilities/
+ * features, runs `dataset.query` ONCE, and the switch/variable change is a pure
+ * client-side re-render against that response (every variable is a column the
+ * query already selected). A map viz additionally needs `/features` geometry
+ * for the view's `geography`.
+ */
+export interface AnalyticalViewSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly geography: QueryGeography;
+  readonly geometryKind?: GeometryKind;
+  /** The single dataset whose query feeds every viz type. Its `query.select`
+   *  must include every {@link variables} column. */
+  readonly dataset: DatasetSpec;
+  /** The viz types the switcher offers (a subset of {@link PanelKind}); the
+   *  first is the initial view unless {@link defaultKind} is set. */
+  readonly vizKinds: readonly PanelKind[];
+  /** The variables the picker offers; the first is initial unless
+   *  {@link defaultVariable} names one. */
+  readonly variables: readonly AnalyticalVariableSpec[];
+  readonly defaultKind?: PanelKind;
+  readonly defaultVariable?: string;
+  /** Basemap for the `"map"` viz. */
+  readonly basemap?: BasemapId;
+  /** Optional host-fed vector overlays drawn with the `"map"` viz (store pin,
+   *  trade-area, competitors) — same inline-GeoJSON contract as everywhere. */
   readonly layers?: MultiLayerMapSpec;
 }
