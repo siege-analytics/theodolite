@@ -124,3 +124,51 @@ theodolite-vector-overlay .layer-control-panel-title {
   opacity: 0.6;
   margin-bottom: 4px;
 }
+
+/*
+ * Full-dashboard mode (a `DashboardSpec` → QueryWorkbench/DashboardCanvas), #4206 v3 /
+ * sm#4199. PanelTile already positions each `.tile` via inline grid-column/grid-row
+ * from its `PanelLayout`, but the `.board` grid CONTAINER was only ever styled in
+ * theodolite's playground app CSS — the embed bundle never carried it. So an embedded
+ * `DashboardSpec` rendered as unstyled, STACKED panels (no 12-col grid, OL targets
+ * collapsing to 0px) rather than a legible multi-panel dashboard. These rules give the
+ * embedded dashboard the same 12-column grid the playground uses, so a host that feeds
+ * a DashboardSpec gets a real canvas. Scoped under the custom-element tag like every
+ * rule here (A8 containment), so these generic class names can never style the host.
+ */
+theodolite-dashboard .board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: 28px;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* Each panel is a flex column so its header sits above a body that fills the grid
+   cell; the grid-row span gives the cell a definite height, which the OL map targets
+   inside resolve their `flex: 1` fill against (same pattern as the AgentPage rules). */
+theodolite-dashboard .tile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+theodolite-dashboard .tile > .tile-bar {
+  flex: 0 0 auto;
+}
+
+/* An OL map target (choropleth or vector overlay) inside a dashboard tile fills the
+   tile and never collapses below a drawable floor — the `.board` grid-row span sizes
+   the tile, so a map panel authored tall (a large `layout.h`) gets a tall map. */
+theodolite-dashboard .tile .choropleth,
+theodolite-dashboard .tile .vector-overlay,
+theodolite-dashboard .tile .vector-overlay-map {
+  flex: 1 1 auto;
+  min-height: 200px;
+}

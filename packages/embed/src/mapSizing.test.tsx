@@ -186,3 +186,51 @@ describe("embed map-host sizing (blank-map regression)", () => {
     });
   });
 });
+
+/** Full dashboard: theodolite-dashboard > section > div.board > article.tile (a map tile
+ *  whose body carries a `.choropleth` OL target) — the DashboardSpec→DashboardCanvas DOM. */
+function buildDashboardChain(): {
+  board: Element;
+  tile: Element;
+  map: Element;
+} {
+  const box = document.createElement("div");
+  box.innerHTML =
+    '<theodolite-dashboard style="display:block">' +
+    "<section>" +
+    '<div class="board">' +
+    '<article class="tile"><header class="tile-bar">m</header>' +
+    '<div class="choropleth"></div></article>' +
+    "</div></section></theodolite-dashboard>";
+  document.body.appendChild(box);
+  return {
+    board: box.querySelector(".board")!,
+    tile: box.querySelector(".tile")!,
+    map: box.querySelector(".choropleth")!,
+  };
+}
+
+describe("embed dashboard-grid sizing (#4206 v3 / sm#4199)", () => {
+  afterEach(() => {
+    document.head.querySelector("#embed-css")?.remove();
+    document.body.innerHTML = "";
+  });
+
+  it("control: WITHOUT the embed stylesheet the .board is not a grid", () => {
+    const { board } = buildDashboardChain();
+    expect(style(board, "display")).not.toBe("grid");
+  });
+
+  it("with the stylesheet the .board is a 12-col grid and tiles are flex columns with a filling map", () => {
+    attachEmbedCss();
+    const { board, tile, map } = buildDashboardChain();
+    expect(style(board, "display")).toBe("grid");
+    expect(style(board, "grid-template-columns")).toContain("repeat(12");
+    // The tile is a flex column so its map body fills the grid cell...
+    expect(style(tile, "display")).toBe("flex");
+    expect(style(tile, "flex-direction")).toBe("column");
+    // ...and the OL target inside grows to fill + never collapses below the floor.
+    expect(style(map, "flex-grow")).toBe("1");
+    expect(style(map, "min-height")).toBe("200px");
+  });
+});
