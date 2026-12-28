@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   AnalyticalViewSpec,
   Capabilities,
@@ -13,6 +13,7 @@ import type {
 import { BREAKS_METHODS, type BreaksMethod } from "@theodolite/geo";
 import { columnLabelsFromRegistry } from "@theodolite/query";
 import { RAMP_NAMES, type RampName } from "./choroplethPaint";
+import { MapExportControl } from "./MapExportControl";
 import { PanelTile } from "./PanelTile";
 import { VectorOverlayMap } from "./VectorOverlayMap";
 
@@ -80,6 +81,9 @@ export function AnalyticalView({
   const [breaksMethod, setBreaksMethod] = useState<BreaksMethod>("quantile");
   const [classCount, setClassCount] = useState<number>(5);
   const [ramp, setRamp] = useState<RampName>("blues");
+  // The body holds the active viz; for the "map" viz its OL canvases live here, so the
+  // #82 MapExportControl composites its PNG from this ref (component-agnostic).
+  const bodyRef = useRef<HTMLDivElement | null>(null);
 
   // registry + capabilities → projection (same invariant AgentPage relies on).
   useEffect(() => {
@@ -302,7 +306,7 @@ export function AnalyticalView({
         ) : null}
       </header>
       {error ? <p role="alert">{error}</p> : null}
-      <div className="analytical-view-body">
+      <div className="analytical-view-body" ref={bodyRef}>
         {!projected ? (
           <p>Loading view…</p>
         ) : kind === "map" && spec.layers ? (
@@ -314,27 +318,39 @@ export function AnalyticalView({
           // re-colours the base; switching viz type swaps to the chart/table
           // renderers below. The choropleth base needs geometry, so it is passed
           // only once `features` resolved (overlay-only until then).
-          <VectorOverlayMap
-            layers={spec.layers.layers}
-            basemap={spec.layers.basemap ?? spec.basemap ?? "none"}
-            projectionCode={spec.layers.projectionCode ?? projectionCode}
-            choroplethPaint={{ method: breaksMethod, classCount, ramp }}
-            {...(features
-              ? {
-                  choropleth: {
-                    features,
-                    response: projected,
-                    measureKey: variableKey,
-                  },
-                }
-              : {})}
-            {...(spec.layers.basemapOptions
-              ? { basemapOptions: spec.layers.basemapOptions }
-              : {})}
-            {...(spec.layers.catchmentOptions
-              ? { catchmentOptions: spec.layers.catchmentOptions }
-              : {})}
-          />
+          <>
+            <VectorOverlayMap
+              layers={spec.layers.layers}
+              basemap={spec.layers.basemap ?? spec.basemap ?? "none"}
+              projectionCode={spec.layers.projectionCode ?? projectionCode}
+              choroplethPaint={{ method: breaksMethod, classCount, ramp }}
+              {...(features
+                ? {
+                    choropleth: {
+                      features,
+                      response: projected,
+                      measureKey: variableKey,
+                    },
+                  }
+                : {})}
+              {...(spec.layers.basemapOptions
+                ? { basemapOptions: spec.layers.basemapOptions }
+                : {})}
+              {...(spec.layers.catchmentOptions
+                ? { catchmentOptions: spec.layers.catchmentOptions }
+                : {})}
+            />
+            {/* #82 export, surfaced on the map viz: Download PNG (composited OL
+               canvas), Download GeoJSON (choropleth features + overlays), Copy
+               share-link. PDF-from-the-page = the browser Print → Save-as-PDF over
+               this PNG. Composites from the body ref (the OL canvases live there). */}
+            <MapExportControl
+              mapContainerRef={bodyRef}
+              layers={spec.layers.layers}
+              filenameBase={spec.id}
+              {...(features ? { features } : {})}
+            />
+          </>
         ) : (
           // Every non-map viz (bar/table/rose/histogram/…) renders the chosen
           // variable through the existing per-kind renderers via PanelTile.

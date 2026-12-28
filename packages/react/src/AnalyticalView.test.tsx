@@ -249,4 +249,19 @@ describe("AnalyticalView — viz-type switcher + variable picker (sm#4206 v3)", 
       "equalInterval/6/viridis",
     );
   });
+
+  it("surfaces the #82 map export control (Download PNG / GeoJSON) on the map viz", async () => {
+    render(
+      <AnalyticalView client={readyClient()} spec={specWithComposite()} />,
+    );
+    const vizSelect = await screen.findByRole("combobox", {
+      name: /visualisation/i,
+    });
+    // chart viz first → the map export toolbar is NOT shown
+    expect(screen.queryByText("Download PNG")).toBeNull();
+    fireEvent.change(vizSelect, { target: { value: "map" } });
+    await screen.findByTestId("overlay-stub");
+    expect(screen.getByText("Download PNG")).toBeTruthy();
+    expect(screen.getByText("Download GeoJSON")).toBeTruthy();
+  });
 });
