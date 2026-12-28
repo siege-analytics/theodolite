@@ -172,3 +172,45 @@ theodolite-dashboard .tile .vector-overlay-map {
   flex: 1 1 auto;
   min-height: 200px;
 }
+
+/*
+ * #4206 v3 single-view switcher (AnalyticalView): ONE curated view with a viz-type +
+ * variable <select>, rendering ONE active viz into `.analytical-view-body` — the "map"
+ * viz is the composite VectorOverlayMap, every other kind is a PanelTile. Unlike the
+ * `.board` dashboard path there is no grid-row span to size the single tile, and unlike
+ * `.agent-page` the body has no map-region floor, so a non-map viz's ECharts host
+ * (`.chart`) resolved to 0px and rendered BLANK (bar/rose/histogram empty). Give the view
+ * a full-height flex column + a drawable min-height floor so the one active viz — map OR
+ * chart — always has a non-zero box to render into (same philosophy as the AgentPage /
+ * `.board` rules above). Scoped under the custom-element tag (A8 containment).
+ */
+theodolite-dashboard .analytical-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+theodolite-dashboard .analytical-view-controls {
+  flex: 0 0 auto;
+}
+theodolite-dashboard .analytical-view-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 440px;
+}
+/* The single active viz fills the body: the composite map (whose own `.vector-overlay*`
+   rules above give the OL target its floor) OR a PanelTile for a chart/table kind. */
+theodolite-dashboard .analytical-view-body > .tile,
+theodolite-dashboard .analytical-view-body > .vector-overlay,
+theodolite-dashboard .analytical-view-body > .vector-overlay-map {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* ECharts host inside the single-view tile (bar / rose / histogram / line / pie / …):
+   no grid-row span sizes it here, so give it an explicit drawable floor or ECharts
+   measures 0 height and paints nothing. */
+theodolite-dashboard .analytical-view-body .tile .chart {
+  flex: 1 1 auto;
+  min-height: 360px;
+}
