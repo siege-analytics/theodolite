@@ -1,10 +1,14 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 export { isBasemapId, xyzUrlForBasemap, type BasemapId } from "./basemap";
 export {
+  BREAKS_METHODS,
+  breaksFor,
   classIndexOf,
+  equalIntervalBreaks,
   formatClassInterval,
   legendClasses,
   quantileBreaks,
+  type BreaksMethod,
   type LegendClass,
 } from "./classes";
 export {

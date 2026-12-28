@@ -2,7 +2,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  breaksFor,
   classIndexOf,
+  equalIntervalBreaks,
   formatClassInterval,
   legendClasses,
   quantileBreaks,
@@ -114,5 +116,42 @@ describe("formatClassInterval", () => {
     };
     const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
     expect(formatClassInterval(cls, fmt)).toBe("[42,106 – 84,617]");
+  });
+});
+
+describe("equalIntervalBreaks", () => {
+  it("splits the value range into equal-WIDTH bands", () => {
+    // range 0..40 over 4 classes → 10-wide bands regardless of how many points
+    expect(equalIntervalBreaks([0, 1, 2, 3, 40], 4)).toEqual([
+      0, 10, 20, 30, 40,
+    ]);
+  });
+
+  it("reflects spread, not rank (unlike quantile) on a skewed distribution", () => {
+    // 3 low values + 1 high: equal-interval is width-based (midpoint 50),
+    // quantile is count-based (interior boundary near the low cluster).
+    expect(equalIntervalBreaks([0, 1, 2, 100], 2)).toEqual([0, 50, 100]);
+    expect(quantileBreaks([0, 1, 2, 100], 2)).not.toEqual([0, 50, 100]);
+  });
+
+  it("drops non-finite values and collapses an all-equal distribution to one point", () => {
+    expect(equalIntervalBreaks([5, 5, 5], 4)).toEqual([5]);
+    expect(equalIntervalBreaks([Number.NaN, Infinity], 3)).toEqual([]);
+    expect(equalIntervalBreaks([], 3)).toEqual([]);
+  });
+});
+
+describe("breaksFor dispatcher", () => {
+  const values = [0, 1, 2, 100];
+  it("routes to the chosen classification method", () => {
+    expect(breaksFor("equalInterval", values, 2)).toEqual(
+      equalIntervalBreaks(values, 2),
+    );
+    expect(breaksFor("quantile", values, 2)).toEqual(quantileBreaks(values, 2));
+  });
+  it("the two methods actually differ on a skewed distribution", () => {
+    expect(breaksFor("equalInterval", values, 2)).not.toEqual(
+      breaksFor("quantile", values, 2),
+    );
   });
 });

@@ -9,10 +9,10 @@ import type {
   QueryResponse,
 } from "@theodolite/core";
 import {
+  breaksFor,
   ensureEqualArea,
   initialLayerVisibility,
   legendClasses,
-  quantileBreaks,
   resolveLayerStyle,
   resolveMeasureKey,
   toggleLayerVisibility,
@@ -33,7 +33,11 @@ import View from "ol/View";
 import "ol/ol.css";
 import { basemapTileLayer } from "./basemapTileLayer";
 import { ChoroplethLegend } from "./ChoroplethLegend";
-import { CLASS_COUNT, paintStyle } from "./choroplethPaint";
+import {
+  DEFAULT_CHOROPLETH_PAINT,
+  paintStyle,
+  type ChoroplethPaintOptions,
+} from "./choroplethPaint";
 import { LayerControlPanel } from "./LayerControlPanel";
 
 /**
@@ -150,6 +154,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
   catchmentOptions,
   projectionCode = "EPSG:5070",
   choropleth,
+  choroplethPaint,
   onToggle,
 }: {
   readonly layers: readonly LayerSpec[];
@@ -159,6 +164,12 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
    * pin/trade-area/competitor overlays in one map instead of a separate region.
    */
   readonly choropleth?: ChoroplethBase;
+  /**
+   * Classification + colour options for the choropleth base (#4206 v3): breaks
+   * method (quantile | equalInterval), class count, and colour ramp. Omitted
+   * fields fall back to the defaults, so an un-configured base is unchanged.
+   */
+  readonly choroplethPaint?: ChoroplethPaintOptions;
   readonly basemap?: BasemapId;
   /**
    * A selectable range of base layers (#59-C). >= 1 entry renders a basemap
@@ -243,11 +254,15 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
     const values = measureKey
       ? valuesByGeoid(choropleth.response, measureKey)
       : new Map<string, number>();
+    const method = choroplethPaint?.method ?? DEFAULT_CHOROPLETH_PAINT.method;
+    const count =
+      choroplethPaint?.classCount ?? DEFAULT_CHOROPLETH_PAINT.classCount;
     return {
       measureKey,
-      classes: legendClasses(quantileBreaks(values.values(), CLASS_COUNT)),
+      classes: legendClasses(breaksFor(method, values.values(), count)),
+      ramp: choroplethPaint?.ramp ?? DEFAULT_CHOROPLETH_PAINT.ramp,
     };
-  }, [choropleth]);
+  }, [choropleth, choroplethPaint]);
 
   // Mount the OpenLayers map and its vector layers. Re-runs when the layer set
   // or basemap/projection changes (the toggle path below mutates visibility
@@ -297,7 +312,13 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
       if (baseFeatures) {
         choroplethLayer = new VectorLayer({
           source: new VectorSource({ features: baseFeatures }),
-          style: paintStyle(choropleth.response, undefined, undefined, measure),
+          style: paintStyle(
+            choropleth.response,
+            undefined,
+            undefined,
+            measure,
+            choroplethPaint,
+          ),
         });
       }
     }
@@ -371,7 +392,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
     // must not full-remount the OL map. layerIdsKey is the content trigger; the
     // current specs are read via layersRef.current above. `choropleth` (#76's
     // base layer) is kept as a dep so a base-layer change still re-mounts.
-  }, [layerIdsKey, activeBasemap, projectionCode, choropleth]);
+  }, [layerIdsKey, activeBasemap, projectionCode, choropleth, choroplethPaint]);
 
   // Apply visibility changes to the live OL layers without re-mounting.
   useEffect(() => {
@@ -395,6 +416,7 @@ export const VectorOverlayMap = memo(function VectorOverlayMap({
         <ChoroplethLegend
           measureKey={choroplethLegend.measureKey}
           classes={choroplethLegend.classes}
+          ramp={choroplethLegend.ramp}
         />
       ) : null}
       <LayerControlPanel
