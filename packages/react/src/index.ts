@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 export { AgentMapSelector } from "./AgentMapSelector";
 export { AgentPage } from "./AgentPage";
+export { AnalyticalView } from "./AnalyticalView";
 export { BivariateLegend } from "./BivariateLegend";
 export { ChoroplethMap } from "./ChoroplethMap";
 export { LayerControlPanel } from "./LayerControlPanel";

@@ -29,6 +29,7 @@ export {
   type BuilderField,
 } from "./spec";
 export { agentPageFromUnknown } from "./agentPage";
+export { analyticalViewFromUnknown } from "./analyticalView";
 export { multiLayerMapSpecFromUnknown } from "./layerSpec";
 export {
   applyDashboardFilters,
