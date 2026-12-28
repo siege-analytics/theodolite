@@ -16,18 +16,69 @@ import type { QueryResponse } from "@theodolite/core";
 import {
   BIVARIATE_NO_DATA_COLOR,
   bivariateByGeoid,
+  breaksFor,
   classIndexOf,
   legendClasses,
-  quantileBreaks,
   valuesByGeoid,
+  type BreaksMethod,
 } from "@theodolite/geo";
-import { interpolateBlues } from "d3-scale-chromatic";
+import {
+  interpolateBlues,
+  interpolateCividis,
+  interpolateGreens,
+  interpolateOranges,
+  interpolatePurples,
+  interpolateViridis,
+} from "d3-scale-chromatic";
 import Circle from "ol/style/Circle";
 import { Fill, Stroke, Style } from "ol/style";
 
 /** Quantile (equal-count) class count — the long-standing sequential-map default
  * and the class count the legend renders. */
 export const CLASS_COUNT = 5;
+
+/** Supported sequential colour ramps for the #4206 v3 colour-scheme control.
+ * Each is a d3-scale-chromatic interpolator `t∈[0,1] → css colour`; dependency
+ * already vendored (interpolateBlues was the sole prior ramp). */
+export type RampName =
+  "blues" | "greens" | "oranges" | "purples" | "viridis" | "cividis";
+
+/** Ramp id → interpolator. `blues` is the default (unchanged prior behaviour). */
+export const RAMPS: Record<RampName, (t: number) => string> = {
+  blues: interpolateBlues,
+  greens: interpolateGreens,
+  oranges: interpolateOranges,
+  purples: interpolatePurples,
+  viridis: interpolateViridis,
+  cividis: interpolateCividis,
+};
+
+/** Ramp ids in menu order (blues first = the default). */
+export const RAMP_NAMES: readonly RampName[] = [
+  "blues",
+  "greens",
+  "oranges",
+  "purples",
+  "viridis",
+  "cividis",
+];
+
+/** The default class count / method / ramp — the exact prior behaviour, so an
+ * un-configured choropleth is byte-identical to before #4206 v3. */
+export const DEFAULT_CHOROPLETH_PAINT = {
+  method: "quantile" as BreaksMethod,
+  classCount: CLASS_COUNT,
+  ramp: "blues" as RampName,
+};
+
+/** Classification + colour options for a sequential choropleth (#4206 v3). Every
+ * field is optional; an omitted field falls back to {@link DEFAULT_CHOROPLETH_PAINT},
+ * so existing callers that pass nothing are unaffected. */
+export interface ChoroplethPaintOptions {
+  readonly method?: BreaksMethod;
+  readonly classCount?: number;
+  readonly ramp?: RampName;
+}
 
 /** Dedicated "No data" colour: a neutral slate OUTSIDE the Blues ramp so an
  * un-valued geography never reads as "lowest value" (the honesty contract). */
@@ -43,11 +94,17 @@ export function withAlpha(color: string, alpha: number): string {
   return color;
 }
 
-/** Discrete swatch colour for class `index` of `total` — a sample of the Blues
- * ramp at the class midpoint, so legend swatch and map fill match. */
-export function classColor(index: number, total: number): string {
+/** Discrete swatch colour for class `index` of `total` — a sample of the chosen
+ * sequential ramp at the class midpoint, so legend swatch and map fill match.
+ * `ramp` defaults to `blues` (the prior sole ramp), so existing callers are
+ * unchanged. */
+export function classColor(
+  index: number,
+  total: number,
+  ramp: RampName = "blues",
+): string {
   const t = total <= 1 ? 0.6 : (index + 0.5) / total;
-  return interpolateBlues(t);
+  return (RAMPS[ramp] ?? interpolateBlues)(t);
 }
 
 export const formatMeasure = (n: number): string =>
@@ -66,11 +123,15 @@ export function paintStyle(
   overlayResponse: QueryResponse | undefined,
   selectedGeoid: string | undefined,
   measure: string | undefined,
+  options?: ChoroplethPaintOptions,
 ) {
+  const method = options?.method ?? DEFAULT_CHOROPLETH_PAINT.method;
+  const count = options?.classCount ?? DEFAULT_CHOROPLETH_PAINT.classCount;
+  const ramp = options?.ramp ?? DEFAULT_CHOROPLETH_PAINT.ramp;
   const joined = measure
     ? valuesByGeoid(response, measure)
     : new Map<string, number>();
-  const boundaries = quantileBreaks(joined.values(), CLASS_COUNT);
+  const boundaries = breaksFor(method, joined.values(), count);
   const classCount = Math.max(legendClasses(boundaries).length, 1);
   const overlayMeasure = overlayResponse
     ? overlayResponse.columns.find((c) => c.key !== "geoid" && c.key !== "name")
@@ -90,7 +151,7 @@ export function paintStyle(
       value === undefined ? -1 : classIndexOf(value, boundaries);
     const fill =
       classIndex >= 0
-        ? withAlpha(classColor(classIndex, classCount), 0.78)
+        ? withAlpha(classColor(classIndex, classCount, ramp), 0.78)
         : NO_DATA_COLOR;
     const selected = geoid === selectedGeoid;
     const overlayValue = overlayJoined?.get(geoid);

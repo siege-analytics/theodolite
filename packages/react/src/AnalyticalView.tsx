@@ -10,9 +10,27 @@ import type {
   QueryResponse,
   Registry,
 } from "@theodolite/core";
+import { BREAKS_METHODS, type BreaksMethod } from "@theodolite/geo";
 import { columnLabelsFromRegistry } from "@theodolite/query";
+import { RAMP_NAMES, type RampName } from "./choroplethPaint";
 import { PanelTile } from "./PanelTile";
 import { VectorOverlayMap } from "./VectorOverlayMap";
+
+/** Class-count choices for the #4206 v3 breaks control. */
+const CLASS_COUNTS = [3, 4, 5, 6, 7] as const;
+/** Human labels for the breaks + ramp menus. */
+const BREAKS_LABELS: Record<BreaksMethod, string> = {
+  quantile: "Quantile (equal count)",
+  equalInterval: "Equal interval",
+};
+const RAMP_LABELS: Record<RampName, string> = {
+  blues: "Blues",
+  greens: "Greens",
+  oranges: "Oranges",
+  purples: "Purples",
+  viridis: "Viridis",
+  cividis: "Cividis",
+};
 
 /**
  * A single, curated, INTERACTIVE analytical view (sm#4206 v3): ONE dataset shown
@@ -58,6 +76,10 @@ export function AnalyticalView({
   const [variableKey, setVariableKey] = useState<string>(
     spec.defaultVariable ?? spec.variables[0]!.key,
   );
+  // #4206 v3 breaks + colour controls — live choropleth styling for the "map" viz.
+  const [breaksMethod, setBreaksMethod] = useState<BreaksMethod>("quantile");
+  const [classCount, setClassCount] = useState<number>(5);
+  const [ramp, setRamp] = useState<RampName>("blues");
 
   // registry + capabilities → projection (same invariant AgentPage relies on).
   useEffect(() => {
@@ -230,6 +252,54 @@ export function AnalyticalView({
             </select>
           </label>
         ) : null}
+        {kind === "map" && spec.layers ? (
+          <>
+            <label className="analytical-view-breaks">
+              <span>Breaks</span>
+              <select
+                className="analytical-view-breaks-select"
+                value={breaksMethod}
+                onChange={(event) =>
+                  setBreaksMethod(event.target.value as BreaksMethod)
+                }
+              >
+                {BREAKS_METHODS.map((m) => (
+                  <option key={m} value={m}>
+                    {BREAKS_LABELS[m]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="analytical-view-classes">
+              <span>Classes</span>
+              <select
+                className="analytical-view-classes-select"
+                value={classCount}
+                onChange={(event) => setClassCount(Number(event.target.value))}
+              >
+                {CLASS_COUNTS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="analytical-view-ramp">
+              <span>Colour</span>
+              <select
+                className="analytical-view-ramp-select"
+                value={ramp}
+                onChange={(event) => setRamp(event.target.value as RampName)}
+              >
+                {RAMP_NAMES.map((r) => (
+                  <option key={r} value={r}>
+                    {RAMP_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        ) : null}
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <div className="analytical-view-body">
@@ -248,6 +318,7 @@ export function AnalyticalView({
             layers={spec.layers.layers}
             basemap={spec.layers.basemap ?? spec.basemap ?? "none"}
             projectionCode={spec.layers.projectionCode ?? projectionCode}
+            choroplethPaint={{ method: breaksMethod, classCount, ramp }}
             {...(features
               ? {
                   choropleth: {

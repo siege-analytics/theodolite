@@ -41,11 +41,19 @@ vi.mock("./VectorOverlayMap", () => ({
   VectorOverlayMap: (props: {
     readonly layers: readonly { readonly id: string }[];
     readonly choropleth?: { readonly measureKey?: string } | undefined;
+    readonly choroplethPaint?: {
+      readonly method?: string;
+      readonly classCount?: number;
+      readonly ramp?: string;
+    };
   }) => (
     <div data-testid="overlay-stub">
       <span data-testid="ov-measure">{props.choropleth?.measureKey ?? ""}</span>
       <span data-testid="ov-layers">
         {props.layers.map((l) => l.id).join(",")}
+      </span>
+      <span data-testid="ov-paint">
+        {`${props.choroplethPaint?.method}/${props.choroplethPaint?.classCount}/${props.choroplethPaint?.ramp}`}
       </span>
     </div>
   ),
@@ -209,5 +217,36 @@ describe("AnalyticalView — viz-type switcher + variable picker (sm#4206 v3)", 
     }) as HTMLSelectElement;
     const values = Array.from(vizSelect.options).map((o) => o.value);
     expect(values).toEqual(["chart", "table", "rose", "map"]);
+  });
+
+  it("shows breaks/classes/colour controls for the map viz and drives choroplethPaint", async () => {
+    render(
+      <AnalyticalView client={readyClient()} spec={specWithComposite()} />,
+    );
+    const vizSelect = await screen.findByRole("combobox", {
+      name: /visualisation/i,
+    });
+    // chart viz first → the choropleth styling controls are NOT shown
+    expect(screen.queryByRole("combobox", { name: /breaks/i })).toBeNull();
+    fireEvent.change(vizSelect, { target: { value: "map" } });
+    await screen.findByTestId("overlay-stub");
+    // map viz → the three controls appear, and the composite gets the defaults
+    expect(screen.getByRole("combobox", { name: /breaks/i })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /classes/i })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /colour/i })).toBeTruthy();
+    expect(screen.getByTestId("ov-paint").textContent).toBe("quantile/5/blues");
+    // changing each control flows into choroplethPaint
+    fireEvent.change(screen.getByRole("combobox", { name: /breaks/i }), {
+      target: { value: "equalInterval" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: /classes/i }), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: /colour/i }), {
+      target: { value: "viridis" },
+    });
+    expect(screen.getByTestId("ov-paint").textContent).toBe(
+      "equalInterval/6/viridis",
+    );
   });
 });
