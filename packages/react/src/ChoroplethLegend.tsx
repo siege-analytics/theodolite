@@ -7,7 +7,12 @@
  */
 import type { LegendClass } from "@theodolite/geo";
 import { formatClassInterval } from "@theodolite/geo";
-import { classColor, formatMeasure, NO_DATA_COLOR } from "./choroplethPaint";
+import {
+  classColor,
+  formatMeasure,
+  NO_DATA_COLOR,
+  type RampName,
+} from "./choroplethPaint";
 
 export function ChoroplethLegend({
   measureKey,
@@ -15,12 +20,15 @@ export function ChoroplethLegend({
   overlayDomain,
   overlayTitle,
   overlayKey,
+  ramp,
 }: {
   readonly measureKey: string | undefined;
   readonly classes: readonly LegendClass[];
   readonly overlayDomain?: readonly [number, number] | undefined;
   readonly overlayTitle?: string | undefined;
   readonly overlayKey?: string | undefined;
+  /** The sequential ramp the swatches sample, matching the map fill. Default blues. */
+  readonly ramp?: RampName | undefined;
 }) {
   if (!(classes.length && measureKey)) {
     return (
@@ -73,7 +81,7 @@ export function ChoroplethLegend({
                 width: 14,
                 height: 14,
                 borderRadius: 3,
-                background: classColor(index, classes.length),
+                background: classColor(index, classes.length, ramp),
               }}
             />
             <span className="legend-interval">

@@ -92,6 +92,70 @@ export function quantileBreaks(
 }
 
 /**
+ * Equal-INTERVAL class boundaries for up to `count` classes: the value range
+ * `[min, max]` split into `count` equal-WIDTH bands (`min + (max-min)*i/count`),
+ * so the breaks reflect the data's SPREAD rather than its rank order. Same output
+ * contract as {@link quantileBreaks} — a sorted `[b0 .. bk]` boundary array where
+ * `b0=min`, `bk=max`, finite-only, consecutive equal boundaries collapsed (so a
+ * degenerate all-equal distribution yields `[v]`, a single point class). Returns
+ * `[]` for no finite values.
+ *
+ * Quantile asks "which rank band?" (equal COUNT per class); equal-interval asks
+ * "which slice of the range?" (equal WIDTH per class) — a few wide-valued
+ * geographies can leave middle bands empty, which is honest about the spread.
+ */
+export function equalIntervalBreaks(
+  values: Iterable<number>,
+  count: number,
+): number[] {
+  const finite = [...values].filter((v) => Number.isFinite(v));
+  if (finite.length === 0) {
+    return [];
+  }
+  const min = Math.min(...finite);
+  const max = Math.max(...finite);
+  if (min === max) {
+    return [min];
+  }
+  const n = Math.max(1, Math.floor(count));
+  const boundaries: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    boundaries.push(min + ((max - min) * i) / n);
+  }
+  const deduped: number[] = [];
+  for (const b of boundaries) {
+    if (deduped.length === 0 || b !== deduped[deduped.length - 1]) {
+      deduped.push(b);
+    }
+  }
+  return deduped;
+}
+
+/** Classification method for a sequential choropleth (#4206 v3 breaks control). */
+export type BreaksMethod = "quantile" | "equalInterval";
+
+/** All supported {@link BreaksMethod}s, in menu order (quantile = the default). */
+export const BREAKS_METHODS: readonly BreaksMethod[] = [
+  "quantile",
+  "equalInterval",
+];
+
+/**
+ * Dispatch to the chosen classification: `quantile` (equal-count, the long-standing
+ * default) or `equalInterval` (equal-width). Both return the same boundary-array
+ * contract, so the legend + paint are method-agnostic downstream.
+ */
+export function breaksFor(
+  method: BreaksMethod,
+  values: Iterable<number>,
+  count: number,
+): number[] {
+  return method === "equalInterval"
+    ? equalIntervalBreaks(values, count)
+    : quantileBreaks(values, count);
+}
+
+/**
  * Build legend classes from sorted boundaries. `k` boundaries -> `k - 1` classes,
  * first closed `[b0, b1]`, every later class half-open `(bi, b{i+1}]`. A single
  * boundary (all values equal) yields one closed point class `[v, v]`. Fewer than
