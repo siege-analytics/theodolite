@@ -200,7 +200,9 @@ function entityFromUnknown(value: unknown): AgentEntityRef | undefined {
   };
 }
 
-export function geographyFromUnknown(value: unknown): QueryGeography | undefined {
+export function geographyFromUnknown(
+  value: unknown,
+): QueryGeography | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
@@ -337,7 +339,9 @@ function temporalWindowRefFromUnknown(
   };
 }
 
-export function geometryKindFromUnknown(value: unknown): GeometryKind | undefined {
+export function geometryKindFromUnknown(
+  value: unknown,
+): GeometryKind | undefined {
   return value === "seat-box" || value === "point" || value === "boundary"
     ? value
     : undefined;
