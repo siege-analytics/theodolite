@@ -7,6 +7,7 @@ import type {
 } from "@theodolite/core";
 import {
   buildMapShareLink,
+  downloadMapPdf,
   downloadMapPng,
   downloadText,
   mapGeoJson,
@@ -60,6 +61,19 @@ export function MapExportControl({
     }
   }
 
+  function handlePdf(): void {
+    const container = mapContainerRef.current;
+    if (!container) {
+      onError?.("The map is not ready to export yet.");
+      return;
+    }
+    try {
+      downloadMapPdf(container, `${filenameBase}.pdf`);
+    } catch (caught) {
+      onError?.(caught instanceof Error ? caught.message : String(caught));
+    }
+  }
+
   function handleGeoJson(): void {
     const text = mapGeoJson({ features, layers });
     if (!text) {
@@ -88,6 +102,9 @@ export function MapExportControl({
     <div className="map-export-control controls">
       <button type="button" className="map-export-png" onClick={handlePng}>
         Download PNG
+      </button>
+      <button type="button" className="map-export-pdf" onClick={handlePdf}>
+        Download PDF
       </button>
       <button
         type="button"

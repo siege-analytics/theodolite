@@ -5,6 +5,7 @@ import type {
   MapViewSpec,
 } from "@theodolite/core";
 import { mapViewSpecFromUnknown } from "@theodolite/query";
+import { jsPDF } from "jspdf";
 
 /**
  * Map-export primitives for the OpenLayers map components (#82). Framework- and
@@ -342,4 +343,28 @@ export function downloadMapPng(
   link.href = dataUrl;
   link.download = filename;
   link.click();
+}
+
+/**
+ * Composite the map container to a PNG, wrap it in a single-page PDF sized to the
+ * image (portrait/landscape by aspect), and download it (#4206 v3 export option B,
+ * Dheeraj-approved jsPDF dep). Propagates the tainted-canvas `SecurityError` so
+ * callers can surface it. The PDF page is the PNG at 1 px → 1 pt, so the map fills
+ * the page with no scaling artefacts.
+ */
+export function downloadMapPdf(
+  container: HTMLElement,
+  filename = "map.pdf",
+): void {
+  const canvas = compositeMapCanvas(container);
+  const width = canvas.width;
+  const height = canvas.height;
+  const dataUrl = canvas.toDataURL("image/png");
+  const doc = new jsPDF({
+    orientation: width >= height ? "landscape" : "portrait",
+    unit: "pt",
+    format: [width, height],
+  });
+  doc.addImage(dataUrl, "PNG", 0, 0, width, height);
+  doc.save(filename);
 }

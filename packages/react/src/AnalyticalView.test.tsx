@@ -262,6 +262,7 @@ describe("AnalyticalView — viz-type switcher + variable picker (sm#4206 v3)", 
     fireEvent.change(vizSelect, { target: { value: "map" } });
     await screen.findByTestId("overlay-stub");
     expect(screen.getByText("Download PNG")).toBeTruthy();
+    expect(screen.getByText("Download PDF")).toBeTruthy();
     expect(screen.getByText("Download GeoJSON")).toBeTruthy();
   });
 });

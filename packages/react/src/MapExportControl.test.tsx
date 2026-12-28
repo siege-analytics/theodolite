@@ -35,6 +35,7 @@ describe("MapExportControl", () => {
       <MapExportControl mapContainerRef={containerRef()} layers={layers} />,
     );
     expect(screen.getByText("Download PNG")).toBeDefined();
+    expect(screen.getByText("Download PDF")).toBeDefined();
     expect(screen.getByText("Download GeoJSON")).toBeDefined();
     expect(screen.queryByText("Copy share link")).toBeNull();
 
@@ -87,6 +88,22 @@ describe("MapExportControl", () => {
     );
     fireEvent.click(screen.getByText("Download PNG"));
     expect(spy).toHaveBeenCalledWith(ref.current, "market.png");
+  });
+
+  it("downloads a PDF from the container ref on click", () => {
+    const spy = vi
+      .spyOn(mapExport, "downloadMapPdf")
+      .mockImplementation(() => {});
+    const ref = containerRef();
+    render(
+      <MapExportControl
+        mapContainerRef={ref}
+        layers={layers}
+        filenameBase="market"
+      />,
+    );
+    fireEvent.click(screen.getByText("Download PDF"));
+    expect(spy).toHaveBeenCalledWith(ref.current, "market.pdf");
   });
 
   it("reports an error when the map is not ready for PNG export", () => {
