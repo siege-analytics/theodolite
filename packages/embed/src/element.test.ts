@@ -60,6 +60,7 @@ describe("specsFromRawJson", () => {
     expect(specsFromRawJson(null)).toEqual({
       dashboardSpec: undefined,
       agentPageSpec: undefined,
+      analyticalViewSpec: undefined,
     });
   });
 
@@ -67,6 +68,7 @@ describe("specsFromRawJson", () => {
     expect(specsFromRawJson("{not valid json")).toEqual({
       dashboardSpec: undefined,
       agentPageSpec: undefined,
+      analyticalViewSpec: undefined,
     });
   });
 
@@ -74,6 +76,7 @@ describe("specsFromRawJson", () => {
     expect(specsFromRawJson(JSON.stringify({ foo: "bar" }))).toEqual({
       dashboardSpec: undefined,
       agentPageSpec: undefined,
+      analyticalViewSpec: undefined,
     });
   });
 
@@ -97,5 +100,29 @@ describe("specsFromRawJson", () => {
     const result = specsFromRawJson(JSON.stringify(both));
     expect(result.agentPageSpec).toBeDefined();
     expect(result.dashboardSpec).toBeUndefined();
+    expect(result.analyticalViewSpec).toBeUndefined();
+  });
+
+  const analyticalViewJson = {
+    id: "view-1",
+    title: "Market analytical view",
+    geography: { level: "county", vintage: "2024" },
+    dataset: { id: "acs", title: "ACS", query },
+    vizKinds: ["map", "chart", "table", "rose"],
+    variables: [{ key: "amount", label: "Contributions" }],
+  };
+
+  it("resolves an AnalyticalViewSpec-shaped payload (vizKinds+variables, no entity/panels) to analyticalViewSpec only", () => {
+    const result = specsFromRawJson(JSON.stringify(analyticalViewJson));
+    expect(result.agentPageSpec).toBeUndefined();
+    expect(result.dashboardSpec).toBeUndefined();
+    expect(result.analyticalViewSpec).toBeDefined();
+    expect(result.analyticalViewSpec?.id).toBe("view-1");
+    expect(result.analyticalViewSpec?.vizKinds).toEqual([
+      "map",
+      "chart",
+      "table",
+      "rose",
+    ]);
   });
 });
