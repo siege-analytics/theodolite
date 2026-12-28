@@ -37,6 +37,8 @@ export type {
   AgentMapSpec,
   AgentMapViewOptionSpec,
   AgentPageSpec,
+  AnalyticalVariableSpec,
+  AnalyticalViewSpec,
   BasemapId,
   BasemapOption,
   CatchmentOption,

@@ -436,3 +436,53 @@ export interface AgentPageSpec {
    */
   readonly layers?: MultiLayerMapSpec;
 }
+
+/** One selectable variable (measure) in an {@link AnalyticalViewSpec}: a
+ * host-curated label plus the response-column `key` the renderer colours/plots
+ * by. The view's `dataset.query` must SELECT every variable's column so the
+ * switch is a client-side re-render against already-fetched data. */
+export interface AnalyticalVariableSpec {
+  readonly key: string;
+  readonly label: string;
+}
+
+/**
+ * Config for a single, curated, INTERACTIVE analytical view (m-viz-switch /
+ * sm#4206 v3): ONE subject dataset shown through a user-chosen VIZ TYPE
+ * (`vizKinds` — e.g. a thematic map ↔ bar ↔ table ↔ rose ↔ histogram ↔
+ * scatter) for a user-chosen VARIABLE (`variables`). Distinct from the
+ * `AgentPageSpec` (a fixed map + facets) and the free-form `DashboardSpec`
+ * grid: it is ONE primary view with a viz-type switcher + variable picker (the
+ * "chart selector"/"variable selector" asks), rendered read-only through the
+ * existing per-kind renderers (`PanelTile`) — NOT the `QueryWorkbench` analyst
+ * editor, and NOT a multi-panel grid. `breaks`/colour controls layer on top as
+ * a follow-on (they style the chosen viz, not this composition).
+ *
+ * The data path mirrors `AgentPage`: the client resolves registry/capabilities/
+ * features, runs `dataset.query` ONCE, and the switch/variable change is a pure
+ * client-side re-render against that response (every variable is a column the
+ * query already selected). A map viz additionally needs `/features` geometry
+ * for the view's `geography`.
+ */
+export interface AnalyticalViewSpec {
+  readonly id: string;
+  readonly title: string;
+  readonly geography: QueryGeography;
+  readonly geometryKind?: GeometryKind;
+  /** The single dataset whose query feeds every viz type. Its `query.select`
+   *  must include every {@link variables} column. */
+  readonly dataset: DatasetSpec;
+  /** The viz types the switcher offers (a subset of {@link PanelKind}); the
+   *  first is the initial view unless {@link defaultKind} is set. */
+  readonly vizKinds: readonly PanelKind[];
+  /** The variables the picker offers; the first is initial unless
+   *  {@link defaultVariable} names one. */
+  readonly variables: readonly AnalyticalVariableSpec[];
+  readonly defaultKind?: PanelKind;
+  readonly defaultVariable?: string;
+  /** Basemap for the `"map"` viz. */
+  readonly basemap?: BasemapId;
+  /** Optional host-fed vector overlays drawn with the `"map"` viz (store pin,
+   *  trade-area, competitors) — same inline-GeoJSON contract as everywhere. */
+  readonly layers?: MultiLayerMapSpec;
+}

@@ -632,7 +632,7 @@ export function queryGroupFromUnknown(value: unknown): QueryGroup | undefined {
   return { combinator: record["combinator"], rules };
 }
 
-function isPanelKind(value: string): value is PanelKind {
+export function isPanelKind(value: string): value is PanelKind {
   return (
     value === "table" ||
     value === "map" ||
