@@ -41,6 +41,13 @@ export default defineConfig({
   dts: false,
   injectStyle: true,
   noExternal: [/.*/],
+  // The vendored embed MUST be a SINGLE file (the host loads one
+  // `theodolite-embed.js` via <script type="module">; storeminder vendors that
+  // one file, no import map / chunk server). A transitive dependency that uses a
+  // dynamic `import()` (jspdf → html2canvas/dompurify, #4206 export PDF) would make
+  // tsup code-split into sibling chunks the vendoring can't carry. Force everything
+  // into the one output file.
+  splitting: false,
   // tsup's default IIFE output filename is "<name>.global.js" (the format
   // suffix is applied even with a single format configured). The CI
   // build-embed job's downstream consumers -- the GitHub Release publish
