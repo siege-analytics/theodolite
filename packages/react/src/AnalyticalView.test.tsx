@@ -34,8 +34,65 @@ vi.mock("./PanelTile", () => ({
   ),
 }));
 
+// The "map" viz renders the composite via VectorOverlayMap (OL — jsdom can't mount
+// it). Stub it to echo the choropleth measure + overlay layer ids, so the preserved
+// composite + variable re-colour are observable.
+vi.mock("./VectorOverlayMap", () => ({
+  VectorOverlayMap: (props: {
+    readonly layers: readonly { readonly id: string }[];
+    readonly choropleth?: { readonly measureKey?: string } | undefined;
+  }) => (
+    <div data-testid="overlay-stub">
+      <span data-testid="ov-measure">{props.choropleth?.measureKey ?? ""}</span>
+      <span data-testid="ov-layers">
+        {props.layers.map((l) => l.id).join(",")}
+      </span>
+    </div>
+  ),
+}));
+
 import { AnalyticalView } from "./AnalyticalView";
+import type { FeatureCollection } from "@theodolite/core";
 import { makeMockClient } from "./testClient";
+
+const FEATURES = {
+  type: "FeatureCollection",
+  features: [
+    { type: "Feature", id: "1", properties: { geoid: "1" }, geometry: null },
+    { type: "Feature", id: "2", properties: { geoid: "2" }, geometry: null },
+  ],
+} as unknown as FeatureCollection;
+
+function specWithComposite(): AnalyticalViewSpec {
+  return {
+    ...spec(),
+    // county/2024 = the level the mock capabilities advertise, so the map viz's
+    // /features fetch runs and the choropleth base is passed.
+    geography: { level: "county", vintage: "2024" },
+    basemap: "none",
+    layers: {
+      layers: [
+        { id: "store", label: "Store", kind: "point", geojson: FEATURES },
+        {
+          id: "trade_area",
+          label: "Trade area",
+          kind: "polygon",
+          geojson: FEATURES,
+        },
+      ],
+      basemap: { kind: "vector-style", styleUrl: "/static/basemap/style.json" },
+      projectionCode: "EPSG:3857",
+    },
+  } as unknown as AnalyticalViewSpec;
+}
+
+function readyClient() {
+  const { client } = makeMockClient({
+    entitlement: "public",
+    queryResponse: () => RESPONSE,
+  });
+  return { ...client, features: async () => FEATURES };
+}
 
 afterEach(cleanup);
 
@@ -115,6 +172,33 @@ describe("AnalyticalView — viz-type switcher + variable picker (sm#4206 v3)", 
     fireEvent.change(varSelect, { target: { value: "pop" } });
     expect(screen.getByTestId("pt-cols").textContent).toBe("geoid,name,pop");
     expect(screen.getByTestId("pt-measure").textContent).toBe("pop");
+  });
+
+  it("renders the 'map' viz as the PRESERVED composite (choropleth base keyed to the variable + overlays), not a bare choropleth", async () => {
+    // spec carries `layers` (the v2 composite) → map kind renders VectorOverlayMap
+    // with the choropleth base, NOT PanelTile's bare ChoroplethMap.
+    render(
+      <AnalyticalView client={readyClient()} spec={specWithComposite()} />,
+    );
+    const vizSelect = await screen.findByRole("combobox", {
+      name: /visualisation/i,
+    });
+    fireEvent.change(vizSelect, { target: { value: "map" } });
+    const stub = await screen.findByTestId("overlay-stub");
+    expect(stub).toBeTruthy();
+    expect(screen.queryByTestId("paneltile")).toBeNull(); // not the bare-choropleth path
+    // the overlays are preserved + the choropleth base keys on the chosen variable
+    expect(screen.getByTestId("ov-layers").textContent).toBe(
+      "store,trade_area",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("ov-measure").textContent).toBe("mhi"),
+    );
+    // switch variable → the composite re-colours by population
+    fireEvent.change(screen.getByRole("combobox", { name: /variable/i }), {
+      target: { value: "pop" },
+    });
+    expect(screen.getByTestId("ov-measure").textContent).toBe("pop");
   });
 
   it("offers every spec vizKind as a switcher option", async () => {

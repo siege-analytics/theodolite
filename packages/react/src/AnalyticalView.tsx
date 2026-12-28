@@ -12,6 +12,7 @@ import type {
 } from "@theodolite/core";
 import { columnLabelsFromRegistry } from "@theodolite/query";
 import { PanelTile } from "./PanelTile";
+import { VectorOverlayMap } from "./VectorOverlayMap";
 
 /**
  * A single, curated, INTERACTIVE analytical view (sm#4206 v3): ONE dataset shown
@@ -232,7 +233,40 @@ export function AnalyticalView({
       </header>
       {error ? <p role="alert">{error}</p> : null}
       <div className="analytical-view-body">
-        {projected ? (
+        {!projected ? (
+          <p>Loading view…</p>
+        ) : kind === "map" && spec.layers ? (
+          // The "map" viz IS the host's composite (sm#4206 v2, preserved): the
+          // chosen variable's choropleth BASE drawn beneath the host overlays
+          // (store pin / trade-area / competitors) on ONE VectorOverlayMap, with
+          // its #59-F layer panel + basemap/catchment switchers — NOT a bare
+          // choropleth, NOT split into sibling panels. Switching the variable
+          // re-colours the base; switching viz type swaps to the chart/table
+          // renderers below. The choropleth base needs geometry, so it is passed
+          // only once `features` resolved (overlay-only until then).
+          <VectorOverlayMap
+            layers={spec.layers.layers}
+            basemap={spec.layers.basemap ?? spec.basemap ?? "none"}
+            projectionCode={spec.layers.projectionCode ?? projectionCode}
+            {...(features
+              ? {
+                  choropleth: {
+                    features,
+                    response: projected,
+                    measureKey: variableKey,
+                  },
+                }
+              : {})}
+            {...(spec.layers.basemapOptions
+              ? { basemapOptions: spec.layers.basemapOptions }
+              : {})}
+            {...(spec.layers.catchmentOptions
+              ? { catchmentOptions: spec.layers.catchmentOptions }
+              : {})}
+          />
+        ) : (
+          // Every non-map viz (bar/table/rose/histogram/…) renders the chosen
+          // variable through the existing per-kind renderers via PanelTile.
           <PanelTile
             panel={panel}
             datasets={[{ id: spec.dataset.id, title: spec.dataset.title }]}
@@ -250,8 +284,6 @@ export function AnalyticalView({
             columnLabels={columnLabels}
             exportFormats={capabilities?.export?.formats}
           />
-        ) : (
-          <p>Loading view…</p>
         )}
       </div>
     </section>
