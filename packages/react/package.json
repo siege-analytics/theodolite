@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-table": "^8.20.5",
+    "@tanstack/react-table": "^9.3.8",
     "@theodolite/charts": "workspace:*",
     "@theodolite/core": "workspace:*",
     "@theodolite/geo": "workspace:*",
