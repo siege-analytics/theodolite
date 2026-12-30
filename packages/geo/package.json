@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@theodolite/core": "workspace:*",
-    "d3-scale": "^4.0.2",
+    "d3-scale": "^4.0.3",
     "d3-scale-chromatic": "^3.1.0",
     "ol": "^10.4.0",
     "proj4": "^2.15.0"
